@@ -6,6 +6,9 @@
 //  - 데일리: 연도와 무관하게 오늘 기준 전후 2주만
 const Config = require('../lib/config');
 const { checkKey, getNotion, withRetry, readPropText, extractDateFromProp, pageTitle, notionErrorText, logError } = require('../lib/common');
+// 관계형 대상 DB 읽기(10분 캐시)와 진행 상태 규칙은 lib 에 있다 (api/progress.js 와 같이 씀)
+const { findPropKey, loadTargetMap, sortKind } = require('../lib/relations');
+const Progress = require('../lib/progress');
 
 const S = Config.SCHEMA;
 
@@ -15,49 +18,6 @@ function kstToday() {
 }
 function ymd(d) {
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
-
-// ------------------------------------------------------------
-// 관계형 대상(Contents Label / Progress) 제목 캐시
-// 같은 서버 인스턴스가 재사용되는 동안(최대 10분) 다시 조회하지 않는다
-// ------------------------------------------------------------
-const RELATION_TTL = 10 * 60 * 1000;
-const relationCache = {};
-
-// 속성 이름을 대소문자 무시로 찾는다 (예: Sort / sort)
-function findPropKey(props, name) {
-    const want = name.toLowerCase();
-    return Object.keys(props || {}).find(k => k.toLowerCase() === want);
-}
-
-// 관계형 대상 DB 전체를 읽어 { 페이지ID: { title, sort } } 로 만든다.
-// 같은 대상 DB(예: Personal·Media 가 함께 쓰는 Contents 라벨 DB)는 한 번만 읽도록 진행 중인 요청도 공유한다.
-// 실패한 결과는 캐시하지 않는다(다음 요청에서 다시 시도).
-function loadTargetMap(notion, targetId) {
-    const hit = relationCache[targetId];
-    if (hit && (hit.pending || Date.now() - hit.at < RELATION_TTL)) return hit.promise;
-
-    const promise = (async () => {
-        const map = {};
-        let cursor = undefined, hasMore = true, guard = 0;
-        while (hasMore && guard++ < 5) {
-            const r = await withRetry(() => notion.databases.query({ database_id: targetId, start_cursor: cursor, page_size: 100 }));
-            r.results.forEach(p => {
-                const sortKey = findPropKey(p.properties, S.CONTENTS_SORT);
-                map[p.id] = {
-                    title: pageTitle(p.properties),
-                    sort: sortKey ? readPropText(p.properties[sortKey]).trim() : ''
-                };
-            });
-            hasMore = r.has_more; cursor = r.next_cursor;
-        }
-        return map;
-    })();
-    const entry = { pending: true, promise };
-    relationCache[targetId] = entry;
-    promise.then(() => { entry.pending = false; entry.at = Date.now(); })
-           .catch(() => { if (relationCache[targetId] === entry) delete relationCache[targetId]; });
-    return promise;
 }
 
 // dbId 의 관계형 속성(propName)이 가리키는 DB를 읽는다. 실패하면 errors 에 이유를 남기고 빈 객체를 돌려준다.
@@ -78,17 +38,6 @@ async function loadRelationMap(notion, dbId, propName, errors) {
         if (errors) errors.push(`${propName}: ${notionErrorText(e)}`);
         return {};
     }
-}
-
-// Contents Label 의 Sort(선택속성) 값 → 종류. 라벨 페이지 제목은 보지 않으므로 사용자가 라벨 이름을 바꿔도 그대로 동작한다.
-const R = Config.SORT_RULES;
-function sortKind(sort) {
-    const s = String(sort || '').trim().toLowerCase();
-    if (s === R.CAREER) return 'career';
-    if (s === R.STUDY) return 'study';
-    if (s.includes(R.CULTURAL)) return 'cultural';
-    if (s === R.EVENT) return 'event';
-    return 'plain';
 }
 
 // 위젯에서 숨길 라벨 제목 (예: Reminder)
@@ -121,9 +70,10 @@ function classify(labelIds, contentsMap) {
 }
 
 function progressText(props, progressMap) {
-    const rel = props[S.PROGRESS]?.relation || [];
+    const prop = props[findPropKey(props, S.PROGRESS)];
+    const rel = prop?.relation || [];
     if (rel.length && progressMap[rel[0].id]) return progressMap[rel[0].id].title;
-    return readPropText(props[S.PROGRESS]);
+    return readPropText(prop);
 }
 
 // ------------------------------------------------------------
@@ -172,13 +122,21 @@ function baseItem(page, category) {
 
 // Personal / Media Master 공통: 연결된 Contents 라벨의 Sort 로 탭(category)과 아이콘 색(kind)을 정한다.
 //  - Career·Study → 커리어/스터디 탭 / Cultural 포함 → 문화생활 탭 / 그 외 → 일반일정 탭
-async function fetchMaster(notion, dbId, yStart, yEnd, maxRequests, errors) {
+async function fetchMaster(notion, dbId, yStart, yEnd, maxRequests, errors, progressNotes, mode) {
     if (!dbId) return { events: [], labels: [] };
     const [pages, contentsMap, progressMap] = await Promise.all([
         queryRange(notion, dbId, yStart, yEnd, maxRequests),
         loadRelationMap(notion, dbId, S.CONTENTS, errors),
         loadRelationMap(notion, dbId, S.PROGRESS, errors)
     ]);
+
+    // 진행 상태를 위젯에서 바꾸려면 Progress DB 에 상태 이름이 하나씩 있어야 한다(Personal: To Do·IPR·Confirm / Media: ipr·Finished·Wait). 아니면 보기만 하고 설정 패널에 알린다.
+    const targets = Progress.findTargets(progressMap, mode);
+    if (!targets.ok && Object.keys(progressMap).length) {
+        const who = Progress.MODES[mode].label;
+        if (targets.missing.length) progressNotes.push(`${who} 없음: ${targets.missing.join(', ')}`);
+        if (targets.duplicated.length) progressNotes.push(`${who} 여러 개: ${targets.duplicated.join(', ')}`);
+    }
 
     const events = pages.map(page => {
         const props = page.properties;
@@ -191,6 +149,8 @@ async function fetchMaster(notion, dbId, yStart, yEnd, maxRequests, errors) {
         item.kind = kind;
         if (category === 'Media') item.media = mediaKindOfEvent(labelIds, contentsMap);
         item.progress = progressText(props, progressMap);
+        const state = Progress.currentKey(props, targets);
+        if (state) { item.progressEditable = true; item.progressNext = Progress.nextKey(state, mode); if (mode === 'media') item.progressMode = 'media'; }
         item.label = labelIds.map(id => contentsMap[id]?.title).filter(Boolean)[0] || "";
         return item;
     }).filter(Boolean);
@@ -244,9 +204,10 @@ module.exports = async (req, res) => {
 
     const notion = getNotion();
     const labelErrors = [];
+    const progressNotes = [];
     const [personal, media, finance, daily] = await Promise.allSettled([
-        fetchMaster(notion, Config.ENV.PERSONAL_MASTER_DB_ID, yStart, yEnd, 6, labelErrors),
-        fetchMaster(notion, Config.ENV.MEDIA_MASTER_DB_ID, yStart, yEnd, 4, labelErrors),
+        fetchMaster(notion, Config.ENV.PERSONAL_MASTER_DB_ID, yStart, yEnd, 6, labelErrors, progressNotes, 'master'),
+        fetchMaster(notion, Config.ENV.MEDIA_MASTER_DB_ID, yStart, yEnd, 4, labelErrors, progressNotes, 'media'),
         fetchFinance(notion, yStart, yEnd),
         fetchDaily(notion)
     ]);
@@ -272,5 +233,5 @@ module.exports = async (req, res) => {
     };
 
     // 라벨 DB를 못 읽으면 모든 일정이 일반일정으로 보이므로, 설정 패널에 원인을 띄울 수 있게 함께 보낸다
-    res.status(200).json({ year, events, labels: workLabels, mediaLabels, connected, labelErrors: [...new Set(labelErrors)] });
+    res.status(200).json({ year, events, labels: workLabels, mediaLabels, connected, labelErrors: [...new Set(labelErrors)], progressNotes: [...new Set(progressNotes)] });
 };

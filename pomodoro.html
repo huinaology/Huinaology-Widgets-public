@@ -534,7 +534,7 @@
                 } else {
                     listEl.innerHTML = allTasks.map(t => {
                         const isLinked = linkedTaskIds.has(t.id);
-                        const cardBg = isLinked ? 'var(--success-bg)' : 'white';
+                        const cardBg = isLinked ? 'var(--success-bg)' : 'var(--card-bg)';
                         const cardBorder = isLinked ? '2px solid var(--success-text)' : '1px solid var(--border-color)';
                         const linkCheckedAttr = isLinked ? 'checked' : '';
 

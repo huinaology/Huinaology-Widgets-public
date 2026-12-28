@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clock</title>
+    <!-- 아날로그 시계 위젯. 노션 연동·서버 없이 이 파일 하나로 동작하고, 시간은 이 기기(브라우저)의 현재 시각.
+         날씨 아이콘(선택): 설정에서 위치를 고르면 그 위치의 지금 날씨를 MET Norway(키 없음)에서 브라우저가 직접 받아 시계 아래에 작게 보여 준다. 위치를 안 고르면 아무것도 부르지 않는다.
+         디자인 3가지: star(별·손글씨) / simple(숫자·둥근 점·하루 진행 고리) / minimal(눈금만). 시계 정중앙을 누르면 설정이 열린다.
+         주소 끝에 값을 붙이면 그 값으로 고정된다 (주소 값 > 설정에서 저장한 값 > 기본값):
+           #style=star|simple|minimal
+           #place=seoul|busan|…(설정 목록의 영문 이름) 또는 #lat=37.57&lon=126.98  (날씨 위치, 없으면 날씨 아이콘 없음)
+           &color=periwinkle|blush|cream|mauve|mist|beige|mint|sage|rose|sky|lavender|butter|peach
+           &font=gamja|poor|melody (star 전용)
+           &second=tick|sweep &marks=flow|ampm &work=on|off &mode=light|dark
+         손글씨 폰트는 Gamja Flower / Hi Melody / Poor Story(모두 OFL) - 못 불러와도 기본 글꼴로 표시 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Gamja+Flower&family=Hi+Melody&family=Poor+Story&display=swap" rel="stylesheet">
+    <style>
+        :root { --page-bg: #FFFFFF; --text-main: #6D6373; --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        [data-theme="dark"] { --page-bg: #1E1828; --text-main: #E0D8E8; }
+
+        * { box-sizing: border-box; outline: none; -webkit-tap-highlight-color: transparent; }
+        /* 스크롤바는 페이지 전체(html)에 붙으므로, 선택한 테마색(--sb-ink)을 자바스크립트가 여기로 복사해 준다 */
+        html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--sb-ink, #9A917F) 50%, var(--page-bg)) var(--page-bg); }
+        body { margin: 0; padding: 6px; background: var(--page-bg); color: var(--text-main); font-family: var(--sans); transition: background-color 0.4s ease; }
+
+        /* 화면 높이에도 맞춰 크기를 정해서 임베드 칸이 낮아도 잘리지 않게 한다 */
+        .memo-pad { --paper: #FFFFFF; --ink: #4B4538; --ink-sub: #9A917F; --outline: #CFCFCF; --margin: #E3A296; --tab-ink: #4F5BA8;
+            --memo-hand: 'Hi Melody', 'Gowun Dodum', var(--sans);
+            position: relative; margin: 0 auto; width: min(100%, calc(100vh - 12px), 560px); color: var(--ink); }
+        [data-theme="dark"] .memo-pad { --paper: #29292C; --ink: #E6DFD0; --ink-sub: #8F8777; --outline: #5A5A60; --margin: #9C5F57; --tab-ink: #D5D9F5; }
+        .memo-pad[data-font="gamja"] { --memo-hand: 'Gamja Flower', 'Gowun Dodum', var(--sans); }
+        .memo-pad[data-font="poor"] { --memo-hand: 'Poor Story', 'Gowun Dodum', var(--sans); }
+
+        /* 테마색 프리셋 (기본 periwinkle은 위 .memo-pad 값) */
+        .memo-pad[data-color="blush"] { --tab-ink: #9A5766; }
+        .memo-pad[data-color="cream"] { --tab-ink: #8A6A28; }
+        .memo-pad[data-color="mauve"] { --tab-ink: #7A6677; }
+        .memo-pad[data-color="mist"] { --tab-ink: #43607E; }
+        .memo-pad[data-color="beige"] { --tab-ink: #7A6650; }
+        .memo-pad[data-color="mint"] { --tab-ink: #4E7565; }
+        .memo-pad[data-color="sage"] { --tab-ink: #4F6148; }
+        .memo-pad[data-color="rose"] { --tab-ink: #7A4F55; }
+        .memo-pad[data-color="sky"] { --tab-ink: #43607E; }
+        .memo-pad[data-color="lavender"] { --tab-ink: #5E5580; }
+        .memo-pad[data-color="butter"] { --tab-ink: #7A6A33; }
+        .memo-pad[data-color="peach"] { --tab-ink: #7E5A3E; }
+        [data-theme="dark"] .memo-pad[data-color="blush"] { --tab-ink: #F3DADF; }
+        [data-theme="dark"] .memo-pad[data-color="cream"] { --tab-ink: #F6E7C0; }
+        [data-theme="dark"] .memo-pad[data-color="mauve"] { --tab-ink: #E8DFE5; }
+        [data-theme="dark"] .memo-pad[data-color="mist"] { --tab-ink: #D2E4EF; }
+        [data-theme="dark"] .memo-pad[data-color="beige"] { --tab-ink: #EADFD3; }
+        [data-theme="dark"] .memo-pad[data-color="mint"] { --tab-ink: #D2E8DE; }
+        [data-theme="dark"] .memo-pad[data-color="sage"] { --tab-ink: #D5E4CC; }
+        [data-theme="dark"] .memo-pad[data-color="rose"] { --tab-ink: #F0D2D6; }
+        [data-theme="dark"] .memo-pad[data-color="sky"] { --tab-ink: #CFE2F3; }
+        [data-theme="dark"] .memo-pad[data-color="lavender"] { --tab-ink: #DDD6F2; }
+        [data-theme="dark"] .memo-pad[data-color="butter"] { --tab-ink: #F3EAC4; }
+        [data-theme="dark"] .memo-pad[data-color="peach"] { --tab-ink: #F5DCC8; }
+
+        /* ── 문자판 공통 ── */
+        .ck-face { display: block; width: 100%; height: auto; overflow: visible; color: var(--ink);
+            /* 시간 표시 색 3가지(테마색 / 연분홍 / 노랑). 어떤 색을 쓸지는 markColor()가 시각에 맞춰 섞는다 */
+            --mark-base: color-mix(in srgb, var(--tab-ink) 42%, var(--page-bg)); --mark-pink: color-mix(in srgb, #F6A5BE 52%, var(--page-bg)); --mark-yellow: color-mix(in srgb, #F2CF3B 60%, var(--page-bg)); }
+        .ck-face text { font-family: var(--memo-hand); fill: var(--ink); text-anchor: middle; dominant-baseline: central; }
+        .ck-num { font-size: 16.5px; }
+        .ck-hand { transform-origin: 100px 100px; pointer-events: none; }
+        .ck-hand line, .ck-hand path, .ck-hand circle { stroke: var(--ink); stroke-linecap: round; fill: none; }
+        .ck-sec line, .ck-sec circle { stroke: var(--margin); }
+        .ck-mark { color: var(--mark-base); transition: color 0.8s ease; }
+        /* 분 점: 그 분이 지나면 하나씩 스르륵 나타남 */
+        .ck-dot { fill: color-mix(in srgb, var(--ink-sub) 55%, var(--page-bg)); opacity: 0; transition: opacity 0.6s ease; }
+        .ck-dot.on { opacity: 1; }
+        /* 째깍 모드: 초침이 한 칸씩 살짝 튕기며 움직임. 스르륵 모드는 매 프레임 부드럽게 */
+        .ck-face[data-tick="tick"] .ck-sec { transition: transform 0.28s cubic-bezier(0.4, 2.2, 0.55, 1); }
+        .ck-hub { fill: transparent; cursor: pointer; pointer-events: all; }
+
+        /* ── star ── */
+        .ck-starbox { overflow: visible; }
+        .ck-starbox > div { width: 9px; height: 9px; line-height: 0; }
+        .ck-stamp text { fill: var(--margin); }
+        .ck-stamp rect { fill: none; stroke: var(--margin); }
+
+        /* ── simple · minimal: 손글씨·장식 없이. 초침과 분 점까지 테마색 ── */
+        .ck-face:not([data-style="star"]) { --mark-base: color-mix(in srgb, var(--tab-ink) 62%, var(--page-bg)); }
+        .ck-face:not([data-style="star"]) text { font-family: var(--sans); }
+        .ck-face:not([data-style="star"]) .ck-dot { fill: color-mix(in srgb, var(--tab-ink) 40%, var(--page-bg)); }
+        .ck-face:not([data-style="star"]) .ck-sec line { stroke: var(--tab-ink); }
+        .ck-face[data-style="simple"] .ck-num { font-size: 13.5px; font-weight: 500; }
+        /* simple: 하루가 지난 비율 고리 (자정 0% → 99%). 옅은 바탕 고리 위에 선택한 색이 차오른다 */
+        .ck-day circle { fill: none; stroke-width: 3; }
+        .ck-day-track { stroke: color-mix(in srgb, var(--tab-ink) 16%, var(--page-bg)); }
+        .ck-day-fill { stroke: var(--mark-base); stroke-linecap: round; }
+        .ck-face .ck-pct { font-size: 9.5px; font-weight: 600; fill: var(--tab-ink); }
+        .ck-pct tspan { font-size: 6px; }
+        circle.ck-mark { fill: currentColor; }
+        line.ck-mark { stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+        circle.ck-mark, line.ck-mark { transform-box: fill-box; transform-origin: center; } /* 반짝일 때 제자리에서 커지게 */
+
+        /* ── 설정: 보이는 아이콘 없이 시계 정중앙을 누르면 열림. 임베드 칸이 낮으면 카드 안에서 스크롤 ── */
+        .ck-pop { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 3; width: min(292px, calc(100vw - 8px)); max-height: calc(100vh - 8px); overflow-y: auto; padding: 6px 12px 8px; background: var(--paper); border: 1px solid var(--outline); border-radius: 4px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14); color: var(--ink); }
+        .ck-pop.open { display: block; }
+        .memo-set-row { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 2px 0; }
+        .memo-label { width: 52px; flex-shrink: 0; font-size: 10px; font-weight: 600; letter-spacing: 0.18em; color: var(--ink-sub); text-transform: uppercase; white-space: nowrap; }
+        .memo-swatches { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 6px; }
+        .memo-swatch { width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.2); cursor: pointer; transition: box-shadow 0.15s; }
+        .memo-swatch.on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--ink); }
+        .memo-chip { padding: 3px 7px; background: transparent; border: 1px solid var(--ink-sub); border-radius: 2px; font-size: 10px; font-weight: 600; letter-spacing: 0.1em; color: var(--ink-sub); cursor: pointer; }
+        .memo-chip.on { color: var(--ink); border-color: var(--ink); }
+        .memo-chip[data-kind="font"] { font-size: 13px; font-weight: 400; letter-spacing: 0; padding: 1px 6px; }
+        .memo-close { margin-left: auto; border-color: transparent; }
+        button:focus-visible { outline: 2px solid var(--tab-ink); outline-offset: 1px; }
+        /* ── 날씨 아이콘 자리(가운데 정보 옆)와 위치 선택 ── */
+        /* ── 날씨 아이콘 색: 바꿀 때는 이 블록만 고친다 ── */
+        #ckWx {
+            --wx-sun: #F4AF2D; --wx-moon: #F2CF3B; --wx-rain: #5D73EA; --wx-snow: #26B7D3; --wx-bolt: #F2CF3B; /* 맑음·비·눈·번개 */
+            --wx-sun-line: #F2A33A; --wx-glow: #FFE08A; --wx-moon-line: #E0A93A; /* 해+구름·달+구름의 해와 달 */
+            --wx-cloud-fill: #EDF2FA; --wx-cloud-line: #8FA7C6; --wx-fog: #A9B6C8; /* 구름·안개 */
+        }
+        #ckWx { color: var(--ink); overflow: visible; transition: opacity 0.4s ease; pointer-events: none; }
+        #ckWx > div { width: 24px; height: 24px; line-height: 0; }
+        #ckWx svg { overflow: visible; }
+        #ckWx lucian-sun { --li-accent: var(--wx-sun); } #ckWx lucian-moon { --li-accent: var(--wx-moon); } #ckWx lucian-rain { --li-accent: var(--wx-rain); }
+        #ckWx lucian-snow { --li-accent: var(--wx-snow); } #ckWx lucian-bolt { --li-accent: var(--wx-bolt); }
+        .wx-sunpart { stroke: var(--wx-sun-line); fill: var(--wx-glow); }
+        .wx-moonpart { stroke: var(--wx-moon-line); fill: var(--wx-glow); }
+        .wx-cloudpart { stroke: var(--wx-cloud-line); fill: var(--wx-cloud-fill); }
+        .wx-fogpart { stroke: var(--wx-fog); }
+        /* 직접 그린 그림(구름·안개·해+구름)의 움직임: 구름은 둥실, 해는 천천히 회전, 안개 줄은 살랑 */
+        @media (prefers-reduced-motion: no-preference) {
+            .wx-float { animation: wxFloat 4s ease-in-out infinite; }
+            .wx-spin { animation: wxSpin 16s linear infinite; }
+            .wx-sway { animation: wxSway 3s ease-in-out infinite; }
+        }
+        @keyframes wxFloat { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(2px, -1.2px); } }
+        @keyframes wxSpin { to { transform: rotate(360deg); } }
+        @keyframes wxSway { 0%, 100% { transform: translateX(-1.5px); } 50% { transform: translateX(1.5px); } }
+        #ckInfo { transition: transform 0.4s ease; }
+        .wx-select, .wx-input { min-width: 0; padding: 3px 6px; background: var(--paper); border: 1px solid var(--ink-sub); border-radius: 2px; font: inherit; font-size: 12px; color: var(--ink); color-scheme: light; }
+        [data-theme="dark"] .wx-select, [data-theme="dark"] .wx-input { color-scheme: dark; }
+        .wx-select { flex: 1; }
+        .wx-input { width: 64px; }
+        .wx-input[aria-invalid="true"] { border-color: var(--margin); }
+        .wx-note { padding: 0 0 0 60px; font-size: 10px; color: var(--ink-sub); }
+        .wx-credit { padding: 2px 0 4px 60px; font-size: 9px; line-height: 1.4; color: var(--ink-sub); }
+        .wx-credit a { color: inherit; }
+        [hidden] { display: none !important; }
+    </style>
+    <script type="module">
+        // Lucian Icons v2.0.13 (MIT, https://lucianlabs.dev/icons/) - 런타임과 별·날씨(sun·moon·rain·snow·bolt) 아이콘만 이 파일 안에 넣었다 (file:// 로 열어도 동작)
+/* Lucian Icons v2.0.13 | MIT (c) 2026 Lucian | https://lucianlabs.dev/icons/ */
+const VERSION = '2.0.13';
+
+// Motion vocabulary ---------------------------------------------------------
+// Springs follow Apple's (duration, bounce) model. The runtime samples each
+// spring once into a CSS linear() curve and uses its settle time as duration.
+const SPRINGS = { snappy: [0.32, 0.18], bouncy: [0.42, 0.38], smooth: [0.38, 0], gentle: [0.6, 0.12] };
+const CURVES = {
+  out: 'cubic-bezier(.22,1,.36,1)', in: 'cubic-bezier(.55,0,.75,.2)', inOut: 'cubic-bezier(.65,0,.35,1)',
+  linear: 'linear', swing: 'cubic-bezier(.37,0,.63,1)'
+};
+const FALLBACK = { snappy: 'cubic-bezier(.3,1.25,.5,1)', bouncy: 'cubic-bezier(.3,1.6,.45,1)', smooth: CURVES.out, gentle: 'cubic-bezier(.25,1.12,.45,1)' };
+const springs = new Map();
+const supportsLinear = typeof CSS !== 'undefined' && CSS.supports?.('animation-timing-function', 'linear(0, 1)');
+function spring(name) {
+  if (springs.has(name)) return springs.get(name);
+  const [perceptual, bounce] = SPRINGS[name];
+  const w = (2 * Math.PI) / perceptual, z = 1 - bounce, wd = w * Math.sqrt(Math.max(0, 1 - z * z));
+  const x = t => z < 1 ? 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t)) : 1 - Math.exp(-w * t) * (1 + w * t);
+  let settle = perceptual;
+  for (let t = perceptual; t < 3; t += 0.005) { settle = t; if (Math.abs(1 - x(t)) < 0.002 && Math.abs(1 - x(t + 0.05)) < 0.002) break; }
+  const points = Array.from({ length: 41 }, (_, i) => +x((settle * i) / 40).toFixed(4));
+  points[40] = 1;
+  const result = { duration: Math.round(settle * 1000), easing: supportsLinear ? `linear(${points.join(',')})` : FALLBACK[name] };
+  springs.set(name, result);
+  return result;
+}
+function timing(spec = {}, fallback = {}) {
+  const e = spec.e ?? fallback.e ?? 'snappy';
+  if (SPRINGS[e]) { const s = spring(e); return { duration: spec.d ?? s.duration, easing: s.easing, delay: spec.delay ?? 0 }; }
+  return { duration: spec.d ?? fallback.d ?? 320, easing: CURVES[e] || e, delay: spec.delay ?? 0 };
+}
+
+// Poses -----------------------------------------------------------------------
+// A pose is a small object: rotate (deg), translate [x, y], scale (n or [x, y]),
+// opacity, draw (0..1 of a stroked path). Values are in 24-unit icon space.
+// Effect keyframes may also set an ellipse's rx (absolute, see frame()).
+const REST = { rotate: 0, translate: [0, 0], scale: 1, skewX: 0, skewY: 0, opacity: 1, draw: 1 };
+const PROPS = Object.keys(REST);
+const pair = v => Array.isArray(v) ? v : [v, v];
+function cssValue(prop, v) {
+  if (prop === 'rotate') return `${v}deg`;
+  if (prop === 'translate') { const [x, y] = pair(v); return `${x}px ${y}px`; }
+  if (prop === 'scale') { const [x, y] = pair(v); return x === y ? `${x}` : `${x} ${y}`; }
+  if (prop === 'draw') return `${+(1 - v).toFixed(4)}`;
+  return `${v}`;
+}
+// Both skews share the transform property, so they are written together.
+const cssProp = prop => prop === 'draw' ? 'strokeDashoffset' : prop === 'skewX' || prop === 'skewY' ? 'transform' : prop;
+function frame(pose) {
+  const out = {};
+  for (const [k, v] of Object.entries(pose)) {
+    if (k === 'offset' || k === 'easing') out[k] = k === 'easing' ? (CURVES[v] || v) : v;
+    // rx reshapes an <ellipse> itself, so its stroke keeps its width. rx cannot be negative, so a
+    // keyframe with rx is absolute (replace) for every property in it, even inside an additive effect.
+    else if (k === 'rx') { out.rx = `${v}px`; out.composite = 'replace'; }
+    else if (k === 'skewX' || k === 'skewY') out.transform = `skewX(${pose.skewX ?? 0}deg) skewY(${pose.skewY ?? 0}deg)`;
+    else if (PROPS.includes(k)) out[cssProp(k)] = cssValue(k, v);
+  }
+  return out;
+}
+function poseOf(def, state, progress = 0) {
+  const all = def.poses?.['*'] || {}, own = def.poses?.[state] || {};
+  const result = {};
+  for (const part of new Set([...Object.keys(all), ...Object.keys(own)])) result[part] = { ...REST, ...all[part], ...own[part] };
+  if (def.progress && state === def.progress.state) result[def.progress.part] = { ...REST, ...result[def.progress.part], ...progressPose(def, progress) };
+  return result;
+}
+// Progress drives either how much of a stroke is drawn or how wide a fill is.
+const progressPose = (def, value) => def.progress.axis === 'x' ? { scale: [Math.max(value, 0.001) / 100, 1] } : { draw: value / 100 };
+function posedParts(def) {
+  const parts = new Set();
+  for (const pose of Object.values(def.poses || {})) for (const p of Object.keys(pose)) parts.add(p);
+  for (const t of Object.values(def.transitions || {})) for (const p of Object.keys(t)) parts.add(p);
+  if (def.progress) parts.add(def.progress.part);
+  return [...parts];
+}
+function drawParts(def) {
+  const parts = new Set();
+  const scan = (group = {}) => { for (const [p, v] of Object.entries(group)) if (JSON.stringify(v).includes('"draw"')) parts.add(p); };
+  for (const pose of Object.values(def.poses || {})) scan(pose);
+  for (const t of Object.values(def.transitions || {})) scan(t);
+  for (const l of Object.values(def.loops || {})) scan(l);
+  scan(def.effect);
+  if (def.progress && def.progress.axis !== 'x') parts.add(def.progress.part);
+  return parts;
+}
+
+// Normalization and static export -----------------------------------------------
+const COLOR = /^(#[\da-f]{3,8}|currentColor|(rgb|rgba|hsl|hsla|oklch|oklab|color-mix)\([\w\s.,%#/+-]+\)|[a-z]{3,20})$/i;
+function normalize(def, options = {}) {
+  const size = Number(options.size ?? 24), weight = Number(options.weight ?? 1.75), progress = Number(options.progress ?? def.progress?.value ?? 0);
+  const states = statesOf(def);
+  const color = (v, fallback) => typeof v === 'string' && COLOR.test(v.trim()) ? v.trim() : fallback;
+  return {
+    state: states.includes(options.state) ? options.state : def.defaultState ?? null,
+    size: Number.isFinite(size) ? Math.min(512, Math.max(8, size)) : 24,
+    weight: Number.isFinite(weight) ? Math.min(3, Math.max(0.5, weight)) : 1.75,
+    progress: Number.isFinite(progress) ? Math.min(100, Math.max(0, progress)) : 0,
+    tone: options.tone === 'line' ? 'line' : 'color',
+    color: color(options.color, 'currentColor'),
+    accent: color(options.accent, null)
+  };
+}
+function statesOf(def) { return Array.isArray(def.states) ? def.states : []; }
+const origin = (def, part) => def.origins?.[part] || [12, 12];
+function transformAttr(def, part, p) {
+  const [ox, oy] = origin(def, part), [tx, ty] = pair(p.translate), [sx, sy] = pair(p.scale);
+  if (!p.rotate && !tx && !ty && sx === 1 && sy === 1 && !p.skewX && !p.skewY) return '';
+  const n = v => +(+v).toFixed(3);
+  return `translate(${n(ox + tx)} ${n(oy + ty)})${p.rotate ? ` rotate(${n(p.rotate)})` : ''}${sx !== 1 || sy !== 1 ? ` scale(${n(sx)}${sx === sy ? '' : ' ' + n(sy)})` : ''}${p.skewX ? ` skewX(${n(p.skewX)})` : ''}${p.skewY ? ` skewY(${n(p.skewY)})` : ''} translate(${n(-ox)} ${n(-oy)})`;
+}
+function staticSVG(def, options = {}) {
+  const o = normalize(def, options), line = o.tone === 'line';
+  const accent = o.accent || (line ? o.color : def.color || o.color), pose = poseOf(def, o.state, o.progress), draws = drawParts(def);
+  let body = def.svg.replace(/class="([saftkye])"/g, (_, c) => ({
+    s: line ? '' : `fill="${accent}" fill-opacity="${TINT}"`,
+    t: line ? 'fill="none" stroke="none"' : `fill="${accent}" fill-opacity="${TINT}" stroke="none"`,
+    a: `stroke="${accent}"`, f: `fill="${accent}" stroke="none"`, k: `fill="${o.color}" stroke="none"`,
+    y: `fill="${line ? o.color : SUN}" stroke="none"`, e: `stroke="${line ? accent : ERROR}"`
+  })[c]);
+  // Parts that are invisible in this state are left out of the static file.
+  const hidden = part => pose[part] && (pose[part].opacity === 0 || (draws.has(part) && pose[part].draw === 0) || pose[part].scale === 0);
+  body = body.replace(/<(path|circle|rect|ellipse|line|polyline)\b[^>]*data-part="([\w-]+)"[^>]*\/>/g, (m, _, part) => hidden(part) ? '' : m);
+  body = body.replace(/data-part="([\w-]+)"/g, (_, part) => {
+    const p = pose[part]; if (!p) return '';
+    const attrs = [], t = transformAttr(def, part, p);
+    if (t) attrs.push(`transform="${t}"`);
+    if (p.opacity !== 1 || (draws.has(part) && p.draw === 0)) attrs.push(`opacity="${p.draw === 0 && draws.has(part) ? 0 : +p.opacity.toFixed(3)}"`);
+    if (draws.has(part) && p.draw > 0 && p.draw < 1) attrs.push(`pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="${+(1 - p.draw).toFixed(4)}"`);
+    return attrs.join(' ');
+  }).replace(/\s+>/g, '>').replace(/\s{2,}/g, ' ');
+  return `<!-- Lucian Icons ${def.id} v${def.version} | MIT (c) 2026 Lucian -->\n<svg xmlns="http://www.w3.org/2000/svg" width="${o.size}" height="${o.size}" viewBox="0 0 24 24" fill="none" stroke="${o.color}" stroke-width="${o.weight}" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${def.name.en}${o.state ? ` (${o.state})` : ''}">${body}</svg>`;
+}
+
+// Custom element ------------------------------------------------------------------
+const TINT = 0.24, SUN = '#F4AF2D', ERROR = '#F05465';
+const TRIGGER = 'button,a[href],summary,label,[role=button],[role=link],[role=menuitem],[role=tab],[role=switch],[role=checkbox],[role=option]';
+// Dark color scheme (the page declares color-scheme: dark): a thin tint over a dark page turns
+// yellow olive and orange brown, so surfaces are painted solid in the icon's color, a little darker
+// and richer (OKLCH lightness x.93, chroma x1.08; less chroma looks faded, less lightness turns
+// yellow mustard), and accent details move part of
+// the way to white so they stay apart from the surface. --li-tint
+// still scales the surface (0 = none). Browsers without light-dark() or relative colors keep the
+// light rendering.
+const DARK_TINT = 'oklch(from var(--_c) calc(l * .93) calc(c * 1.08) h / clamp(0, var(--_t) / .24, 1))';
+const DARK_ACCENT = 'oklch(from var(--_c) calc(l + (1 - l) * .4) c h)';
+const DARK_IF = '@supports (color:light-dark(#000,#fff)) and (color:oklch(from red calc(l * pow(max(0, cos(1deg)), 2)) c h / clamp(0, .5, 1))) and (color:color-mix(in srgb,red calc(.24 * 100%),transparent)){';
+const DARK = `${DARK_IF}.s,.t{fill:light-dark(color-mix(in srgb,var(--_c) calc(var(--_t) * 100%),transparent),${DARK_TINT});fill-opacity:1}.a{stroke:light-dark(var(--_c),${DARK_ACCENT})}.f{fill:light-dark(var(--_c),${DARK_ACCENT})}.e{stroke:light-dark(${ERROR},oklch(from ${ERROR} calc(l + (1 - l) * .4) c h))}:host([tone=line]) .a{stroke:var(--_c)}:host([tone=line]) .f{fill:var(--_c)}}`;
+// Icons whose state fills the whole shape (a .f part named fill or glow: heart, star, bookmark,
+// thumbs up, toggle, filter, bulb, lamp) are just an outline when empty in the dark scheme, so the
+// empty and filled states still read apart, and fill with the icon's own color.
+const HOLLOW = `${DARK_IF}.s,.t{fill:light-dark(color-mix(in srgb,var(--_c) calc(var(--_t) * 100%),transparent),transparent)}.a{stroke:var(--_c)}.f{fill:var(--_c)}}`;
+const hollowOf = def => def.states?.length > 1 && ['fill', 'glow'].some(part => {
+  if (!new RegExp(`<[^>]*data-part="${part}"[^>]*class="f"|<[^>]*class="f"[^>]*data-part="${part}"`).test(def.svg)) return false;
+  const o = def.states.map(st => poseOf(def, st)[part]?.opacity ?? 1);
+  return Math.min(...o) === 0 && Math.max(...o) > 0;
+});
+// Color tone: ink strokes, the icon's own color on tinted surfaces (.s, .t) and
+// on one or two signal details (.a strokes, .f fills). .e is a fixed red for error marks
+// (it ignores accent so a failure never reads as success). .y is a fixed sun yellow
+// for the rare detail that must not take the icon's color. Line tone is monochrome.
+const STYLE = (color, hollow) => `:host{display:inline-block;width:var(--li-size,24px);height:var(--li-size,24px);flex:none;line-height:0;vertical-align:middle;contain:layout style;--_c:var(--li-accent,${color});--_t:var(--li-tint,${TINT})}:host([tone=line]){--_c:var(--li-accent,currentColor);--_t:0}svg{display:block;width:100%;height:100%;overflow:visible;stroke-width:var(--li-weight,1.75)}[data-part]{transform-box:view-box}.s{fill:var(--_c);fill-opacity:var(--_t)}.t{fill:var(--_c);fill-opacity:var(--_t);stroke:none}.a{stroke:var(--_c)}.f{fill:var(--_c);stroke:none}.k{fill:currentColor;stroke:none}.y{fill:${SUN};stroke:none}:host([tone=line]) .y{fill:currentColor}.e{stroke:${ERROR}}:host([tone=line]) .e{stroke:var(--_c)}${DARK}${hollow ? HOLLOW : ''}`;
+const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function defineIcon(def) {
+  const tag = `lucian-${def.id}`;
+  if (customElements.get(tag)) return customElements.get(tag);
+  const states = statesOf(def), parts = posedParts(def), draws = drawParts(def), hollow = hollowOf(def);
+  const transition = (from, to) => def.transitions?.[`${from}>${to}`] || def.transitions?.[`*>${to}`] || def.transitions?.[`${from}>*`] || {};
+  class LucianIcon extends HTMLElement {
+    static observedAttributes = ['state', 'size', 'accent', 'tone', 'weight', 'progress', 'label', 'animate'];
+    #nodes = new Map(); #running = new Map(); #loops = []; #effect = []; #state = null; #progress = 0; #target = null; #ready = false;
+    constructor() {
+      super();
+      this.#progress = normalize(def).progress;
+      const root = this.attachShadow({ mode: 'open' });
+      root.innerHTML = `<style>${STYLE(def.color || 'currentColor', hollow)}</style><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g data-part="*">${def.svg}</g></svg>`;
+      for (const node of root.querySelectorAll('[data-part]')) {
+        const name = node.dataset.part, [x, y] = origin(def, name);
+        node.style.transformOrigin = `${x}px ${y}px`;
+        if (draws.has(name)) for (const shape of [node, ...node.querySelectorAll('path,line,polyline,circle,rect,ellipse')]) {
+          shape.setAttribute('pathLength', '1'); shape.style.strokeDasharray = '1 1';
+        }
+        this.#nodes.set(name, node);
+      }
+    }
+    #part(name) { return this.#nodes.get(name); }
+    #frame(name, pose) { const f = frame(pose); if (!draws.has(name)) delete f.strokeDashoffset; return f; }
+    #apply(name, pose) { const node = this.#part(name); if (node) for (const [k, v] of Object.entries(this.#frame(name, pose))) node.style[k] = v; }
+    #settle(name, pose) {
+      // A part that is still animating continues from its current rendered value.
+      const node = this.#part(name), running = this.#running.get(name), from = {};
+      if (running) { const cs = getComputedStyle(node); for (const p of PROPS) from[cssProp(p)] = cs[cssProp(p)]; running.cancel(); this.#running.delete(name); }
+      this.#apply(name, pose);
+      return running ? from : null;
+    }
+    #go(to, animate = true) {
+      const from = this.#state; this.#state = to;
+      const target = poseOf(def, to, this.#progress), plan = transition(from, to);
+      const motion = animate && this.#ready && from !== to && !reduced();
+      for (const name of parts) {
+        const node = this.#part(name); if (!node) continue;
+        const pose = target[name] || REST, interrupted = this.#settle(name, pose);
+        if (!motion) continue;
+        const spec = plan[name], end = this.#frame(name, pose);
+        let frames;
+        if (spec?.k && !interrupted) {
+          frames = spec.k.map(frame);
+          // Authored keyframes always end exactly on the target pose.
+          frames[frames.length - 1] = { ...frames[frames.length - 1], ...end };
+        } else {
+          const before = interrupted || this.#frame(name, poseOf(def, from, this.#progress)[name] || REST);
+          const keys = Object.keys(end).filter(k => before[k] !== end[k]);
+          if (!keys.length) continue;
+          frames = [Object.fromEntries(keys.map(k => [k, before[k]])), Object.fromEntries(keys.map(k => [k, end[k]]))];
+        }
+        const anim = node.animate(frames, { ...timing(spec, def.motion), fill: 'backwards' });
+        this.#running.set(name, anim);
+        anim.onfinish = () => { if (this.#running.get(name) === anim) this.#running.delete(name); };
+      }
+      if (this.#ready) this.#loop(to, !reduced());
+    }
+    #loop(state, allowed) {
+      // Leaving a looping state lets the current cycle finish, so nothing snaps.
+      for (const anim of this.#loops) { const t = anim.effect.getComputedTiming(); if (Number.isFinite(t.currentIteration)) anim.effect.updateTiming({ iterations: t.currentIteration + 1 }); else anim.cancel(); }
+      this.#loops = [];
+      const spec = def.loops?.[state]; if (!spec || !allowed || !this.isConnected) return;
+      for (const [name, s] of Object.entries(spec)) {
+        const node = this.#part(name); if (!node) continue;
+        this.#loops.push(node.animate(s.k.map(frame), { ...timing(s, { e: 'linear', d: 1200 }), iterations: Infinity, composite: 'add' }));
+      }
+    }
+    play() {
+      if (!def.effect || reduced() || this.#effect.some(a => a.playState === 'running')) return false;
+      this.#effect = Object.entries(def.effect).map(([name, s]) => this.#part(name)?.animate(s.k.map(frame), { ...timing(s, { e: 'inOut', d: 600 }), composite: 'add', fill: 'backwards' })).filter(Boolean);
+      return true;
+    }
+    setState(state) {
+      if (!states.includes(state)) throw new RangeError(`Unsupported ${def.id} state: ${state}`);
+      this.setAttribute('state', state);
+    }
+    setProgress(value) {
+      if (!def.progress) throw new TypeError(`${def.id} does not support progress`);
+      if (!Number.isFinite(Number(value))) throw new TypeError('Progress must be finite');
+      this.setAttribute('progress', String(Math.max(0, Math.min(100, Number(value)))));
+    }
+    next() {
+      if (!states.length) { this.play(); return null; }
+      const to = states[(states.indexOf(this.#state) + 1) % states.length];
+      this.setState(to); return to;
+    }
+    get state() { return this.#state; }
+    get states() { return [...states]; }
+    get definition() { return def; }
+    connectedCallback() {
+      this.#sync(); this.#bind();
+      if (!this.#ready) { this.#go(normalize(def, { state: this.getAttribute('state') }).state, false); this.#ready = true; }
+      this.#loop(this.#state, !reduced());
+    }
+    disconnectedCallback() { this.#unbind(); for (const a of this.#loops) a.cancel(); this.#loops = []; }
+    attributeChangedCallback(name) {
+      if (name === 'state') { const next = normalize(def, { state: this.getAttribute('state') }).state; if (this.#ready && next !== this.#state) this.#go(next); }
+      else if (name === 'progress') this.#setProgress();
+      else if (name === 'animate') { this.#unbind(); if (this.isConnected) this.#bind(); }
+      else this.#sync();
+    }
+    #setProgress() {
+      const value = normalize(def, { progress: this.getAttribute('progress') ?? undefined }).progress;
+      if (!def.progress || value === this.#progress) return;
+      const previous = this.#progress; this.#progress = value;
+      if (!this.#ready || this.#state !== def.progress.state) return;
+      const name = def.progress.part, node = this.#part(name), before = this.#settle(name, poseOf(def, this.#state, value)[name]);
+      if (!node || reduced()) return;
+      const key = def.progress.axis === 'x' ? 'scale' : 'strokeDashoffset';
+      const from = before ? { [key]: before[key] } : frame(progressPose(def, previous));
+      const anim = node.animate([from, frame(progressPose(def, value))], { ...timing({ e: 'smooth' }), fill: 'backwards' });
+      this.#running.set(name, anim);
+      anim.onfinish = () => { if (this.#running.get(name) === anim) this.#running.delete(name); };
+    }
+    #sync() {
+      const o = normalize(def, Object.fromEntries(['size', 'accent', 'weight'].map(k => [k, this.getAttribute(k) ?? undefined])));
+      if (this.hasAttribute('size')) this.style.setProperty('--li-size', `${o.size}px`); else this.style.removeProperty('--li-size');
+      if (this.hasAttribute('weight')) this.style.setProperty('--li-weight', String(o.weight)); else this.style.removeProperty('--li-weight');
+      if (o.accent) this.style.setProperty('--li-accent', o.accent); else this.style.removeProperty('--li-accent');
+      const svg = this.shadowRoot.querySelector('svg'), label = this.getAttribute('label');
+      if (label) { svg.removeAttribute('aria-hidden'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', label); }
+      else { svg.setAttribute('aria-hidden', 'true'); svg.removeAttribute('role'); svg.removeAttribute('aria-label'); }
+    }
+    #bind() {
+      this.#unbind();
+      const mode = this.getAttribute('animate') || 'hover';
+      if (mode === 'none') return;
+      const target = this.parentElement?.closest(TRIGGER) || this;
+      const play = () => this.play();
+      const handlers = mode === 'click'
+        ? { click: play }
+        : { pointerenter: e => { if (e.pointerType !== 'touch') play(); }, pointerdown: e => { if (e.pointerType === 'touch') play(); }, focusin: () => { if (target.matches(':focus-visible')) play(); } };
+      for (const [type, fn] of Object.entries(handlers)) target.addEventListener(type, fn);
+      this.#target = { target, handlers };
+    }
+    #unbind() {
+      if (!this.#target) return;
+      for (const [type, fn] of Object.entries(this.#target.handlers)) this.#target.target.removeEventListener(type, fn);
+      this.#target = null;
+    }
+  }
+  customElements.define(tag, LucianIcon);
+  return LucianIcon;
+}
+{ const definition = {"id":"star","version":"2.0.13","order":73,"name":{"ko":"별","en":"Star"},"keywords":["별","즐겨찾기","평점","중요","star","favorite","rating","important"],"category":"navigation","description":{"ko":"켜면 별이 한 바퀴 돌며 채워지고 반짝임이 퍼집니다.","en":"Turning on spins the star as it fills, with a little sparkle."},"color":"#F2CF3B","states":["off","on"],"defaultState":"off","stateLabels":{"ko":{"off":"꺼짐","on":"켜짐"},"en":{"off":"Off","on":"On"}},"svg":"<g data-part=\"star\"><path data-part=\"fill\" class=\"f\" d=\"M12 3.3 14.41 9.28 20.84 9.73 15.9 13.87 17.47 20.12 12 16.7 6.53 20.12 8.1 13.87 3.16 9.73 9.59 9.28z\"/><path class=\"s\" d=\"M12 3.3 14.41 9.28 20.84 9.73 15.9 13.87 17.47 20.12 12 16.7 6.53 20.12 8.1 13.87 3.16 9.73 9.59 9.28z\"/></g><path data-part=\"burst\" class=\"a\" d=\"M12 .9v1M21.9 8.3l-.95.3M2.1 8.3l.95.3M18.4 21.2l-.6-.8M5.6 21.2l.6-.8\"/>","origins":{"star":[12,12.6],"fill":[12,12.6],"burst":[12,12.6]},"poses":{"*":{"fill":{"scale":0,"opacity":0},"burst":{"opacity":0,"scale":0.7}},"on":{"fill":{"scale":1,"opacity":1}}},"transitions":{"off>on":{"star":{"k":[{"rotate":-72,"scale":1},{"rotate":-84,"scale":0.85,"offset":0.25},{"rotate":0,"scale":1.12,"offset":0.7},{"rotate":0,"scale":1}],"d":640,"e":"inOut","delay":0},"fill":{"k":[{"scale":0,"opacity":0},{"scale":0.3,"opacity":1,"offset":0.3},{"scale":1,"opacity":1}],"d":520,"e":"out","delay":80},"burst":{"k":[{"opacity":0,"scale":0.7},{"opacity":0,"scale":0.7,"offset":0.4},{"opacity":1,"scale":1,"offset":0.6},{"opacity":0,"scale":1.25}],"d":700,"e":"out","delay":0}},"on>off":{"fill":{"e":"smooth","d":260}}},"effect":{"star":{"k":[{"rotate":0,"scale":1},{"rotate":18,"scale":1.12,"offset":0.4},{"rotate":-4,"scale":1,"offset":0.75},{"rotate":0,"scale":1}],"d":620,"e":"inOut","delay":0}}}; defineIcon(definition); }
+{ const definition = {"id":"sun","version":"2.0.13","order":184,"name":{"ko":"해","en":"Sun"},"keywords":["해","햇빛","맑음","낮","밝은테마","sun","sunny","day","light","mode"],"category":"nature","description":{"ko":"빛살이 반 칸 돌며 퍼지고 해가 숨 쉬듯 커집니다.","en":"The rays turn a notch and spread while the sun swells."},"color":"#F4AF2D","svg":"<circle data-part=\"core\" class=\"s\" cx=\"12\" cy=\"12\" r=\"4\"/><path data-part=\"rays\" class=\"a\" d=\"M12 2.5v2M12 19.5v2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M2.5 12h2M19.5 12h2M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4\"/>","origins":{"core":[12,12],"rays":[12,12]},"effect":{"rays":{"k":[{"rotate":0,"scale":1},{"rotate":45,"scale":1.12,"offset":0.6},{"rotate":45,"scale":1}],"d":820,"e":"inOut","delay":0},"core":{"k":[{"scale":1,"offset":0},{"scale":1.15,"offset":0.34},{"scale":0.9550000000000001,"offset":0.68},{"scale":1,"offset":1}],"d":620,"delay":0,"e":"inOut"}}}; defineIcon(definition); }
+{ const definition = {"id":"moon","version":"2.0.13","order":185,"name":{"ko":"달","en":"Moon"},"keywords":["달","밤","야간","다크모드","수면","moon","night","dark","mode","sleep"],"category":"nature","description":{"ko":"초승달이 고개를 기울이고 곁의 별이 반짝입니다.","en":"The crescent tilts its head and the stars twinkle."},"color":"#8968F4","svg":"<path data-part=\"moon\" class=\"s\" d=\"M20 14.5A8.5 8.5 0 1 1 9.5 4a6.75 6.75 0 0 0 10.5 10.5z\"/><path data-part=\"s1\" class=\"a\" d=\"M17 3v2.5M15.75 4.25h2.5\"/><path data-part=\"s2\" class=\"a\" d=\"M21 8.5h.01\"/>","origins":{"moon":[12,12],"s1":[17,4.25],"s2":[21,8.5]},"effect":{"moon":{"k":[{"rotate":0,"offset":0},{"rotate":-14,"offset":0.42},{"rotate":1.68,"offset":0.76},{"rotate":0,"offset":1}],"d":760,"delay":0,"e":"inOut"},"s1":{"k":[{"scale":1,"rotate":0},{"scale":0.2,"rotate":45,"offset":0.4},{"scale":1.3,"rotate":90,"offset":0.75},{"scale":1,"rotate":90}],"d":760,"e":"inOut","delay":0},"s2":{"k":[{"opacity":0,"offset":0},{"opacity":-1,"offset":0.3},{"opacity":-1,"offset":0.55},{"opacity":0,"offset":1}],"d":420,"delay":300,"e":"linear"}}}; defineIcon(definition); }
+{ const definition = {"id":"rain","version":"2.0.13","order":187,"name":{"ko":"비","en":"Rain"},"keywords":["비","날씨","소나기","구름","rain","weather","shower","cloud"],"category":"nature","description":{"ko":"빗방울이 구름 아래로 사선을 그리며 떨어집니다.","en":"Raindrops slant down from the cloud."},"color":"#5D73EA","svg":"<path class=\"s\" d=\"M7 15A4 4 0 0 1 6.6 7.03a5.25 5.25 0 0 1 10.15-.82A4.4 4.4 0 0 1 17 15z\"/><path data-part=\"d1\" class=\"a\" d=\"m8.5 18-1 2.5\"/><path data-part=\"d2\" class=\"a\" d=\"m12.5 18-1 2.5\"/><path data-part=\"d3\" class=\"a\" d=\"m16.5 18-1 2.5\"/>","effect":{"d1":{"k":[{"translate":[0,0],"opacity":0},{"translate":[-0.6,1.6],"opacity":-1,"offset":0.4},{"translate":[0.6,-1.6],"opacity":-1,"offset":0.41},{"translate":[0,0],"opacity":0}],"d":700,"e":"linear","delay":0},"d2":{"k":[{"translate":[0,0],"opacity":0},{"translate":[-0.6,1.6],"opacity":-1,"offset":0.4},{"translate":[0.6,-1.6],"opacity":-1,"offset":0.41},{"translate":[0,0],"opacity":0}],"d":700,"e":"linear","delay":120},"d3":{"k":[{"translate":[0,0],"opacity":0},{"translate":[-0.6,1.6],"opacity":-1,"offset":0.4},{"translate":[0.6,-1.6],"opacity":-1,"offset":0.41},{"translate":[0,0],"opacity":0}],"d":700,"e":"linear","delay":240}}}; defineIcon(definition); }
+{ const definition = {"id":"snow","version":"2.0.13","order":188,"name":{"ko":"눈","en":"Snow"},"keywords":["눈","겨울","추위","눈송이","냉동","snow","winter","cold","snowflake","freeze"],"category":"nature","description":{"ko":"눈송이가 한 칸 돌며 살짝 커졌다가 제자리에 멈춥니다.","en":"The snowflake turns one notch, swells a little, and settles."},"color":"#26B7D3","svg":"<g data-part=\"flake\"><path d=\"M12 3L12 21M19.79 7.5L4.21 16.5M19.79 16.5L4.21 7.5\"/><path class=\"a\" d=\"M10.02 5.02L12 7L13.98 5.02M17.05 6.8L16.33 9.5L19.03 10.22M19.03 13.78L16.33 14.5L17.05 17.2M13.98 18.98L12 17L10.02 18.98M6.95 17.2L7.67 14.5L4.97 13.78M4.97 10.22L7.67 9.5L6.95 6.8\"/></g>","origins":{"flake":[12,12]},"effect":{"flake":{"k":[{"rotate":0,"scale":1},{"rotate":60,"scale":1.1,"offset":0.62},{"rotate":60,"scale":1}],"d":900,"e":"inOut","delay":0}}}; defineIcon(definition); }
+{ const definition = {"id":"bolt","version":"2.0.13","order":191,"name":{"ko":"번개","en":"Lightning"},"keywords":["번개","전기","빠른","에너지","즉시","lightning","bolt","electric","fast","energy","instant"],"category":"nature","description":{"ko":"번개가 번쩍 깜빡이며 커집니다.","en":"The bolt flashes and jolts bigger."},"color":"#F2CF3B","svg":"<path data-part=\"fill\" class=\"f\" d=\"M13.5 2.5 4.5 13.5h7l-1 8 9-11h-7z\"/><path d=\"M13.5 2.5 4.5 13.5h7l-1 8 9-11h-7z\"/>","origins":{"*":[12,12]},"effect":{"fill":{"k":[{"opacity":0},{"opacity":-1,"offset":0.15},{"opacity":0,"offset":0.3},{"opacity":-1,"offset":0.45},{"opacity":0,"offset":0.6}],"d":640,"e":"linear","delay":0},"*":{"k":[{"scale":1,"offset":0},{"scale":1.12,"offset":0.34},{"scale":0.964,"offset":0.68},{"scale":1,"offset":1}],"d":640,"delay":0,"e":"inOut"}}}; defineIcon(definition); }
+    </script>
+</head>
+
+<body>
+    <div class="memo-pad">
+        <div class="ck-pop" id="memoSettings">
+            <div class="memo-set-row"><span class="memo-label">Style</span><div class="memo-swatches" data-chips="style"></div></div>
+            <div class="memo-set-row"><span class="memo-label">Color</span><div class="memo-swatches" data-chips="color"></div></div>
+            <div class="memo-set-row" id="fontRow"><span class="memo-label">Font</span><div class="memo-swatches" data-chips="font"></div></div>
+            <div class="memo-set-row"><span class="memo-label">Second</span><div class="memo-swatches" data-chips="second"></div></div>
+            <div class="memo-set-row"><span class="memo-label" id="marksLabel">Stars</span><div class="memo-swatches" data-chips="marks"></div></div>
+            <div class="memo-set-row" title="오전 9시~오후 6시에는 테두리 별(점·선)이 노랑 대신 연분홍까지만 차요. 끄면 시간대 구분 없이 노랑까지 차요."><span class="memo-label">업무시간</span><div class="memo-swatches" data-chips="work"></div></div>
+            <div class="memo-set-row"><span class="memo-label">Place</span><div class="memo-swatches"><select class="wx-select" id="wxPlace" aria-label="날씨 위치"></select></div></div>
+            <div class="memo-set-row" id="wxCustomRow" hidden><span class="memo-label"></span><div class="memo-swatches"><input class="wx-input" id="wxLat" inputmode="decimal" placeholder="위도" aria-label="위도"><input class="wx-input" id="wxLon" inputmode="decimal" placeholder="경도" aria-label="경도"><button class="memo-chip" id="wxSet">SET</button></div></div>
+            <div class="wx-note" id="wxNote" hidden></div>
+            <div class="wx-credit" id="wxCredit" hidden>Based on data from <a href="https://api.met.no/doc/License" target="_blank" rel="noopener noreferrer">MET Norway</a> · 아이콘으로 가공 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div>
+            <div class="memo-set-row"><span class="memo-label">Mode</span><div class="memo-swatches"><span data-chips="mode" style="display:contents"></span><button class="memo-chip memo-close" id="ckClose">CLOSE</button></div></div>
+        </div>
+        <svg class="ck-face" id="ckFace" viewBox="0 0 200 200" data-tick="tick" data-style="star" role="img" aria-label="아날로그 시계">
+            <g id="ckDial"></g>
+            <!-- 가운데 아래 정보: star = 날짜 도장, simple = 하루 진행 고리, minimal = 없음 -->
+            <g id="ckInfo"></g>
+            <!-- 날씨 아이콘: 보일 때만 #ckInfo를 옆으로 밀어(wxLayout) 둘이 합쳐서 가운데에 오게 한다. 안 보일 때는 #ckInfo가 정중앙 -->
+            <foreignObject id="ckWx" x="63" y="125" width="24" height="24" style="opacity:0" aria-hidden="true"></foreignObject>
+            <g class="ck-hand" id="ckHour"></g>
+            <g class="ck-hand" id="ckMin"></g>
+            <g class="ck-hand ck-sec" id="ckSec"></g>
+            <g id="ckCap"></g>
+            <circle class="ck-hub" id="ckHub" cx="100" cy="100" r="12" role="button" aria-label="설정 열기" tabindex="0"></circle>
+        </svg>
+    </div>
+
+    <script>
+        const $ = id => document.getElementById(id);
+        const pad = document.querySelector('.memo-pad'), face = $('ckFace');
+        const hashParams = new URLSearchParams(location.hash.replace('#', ''));
+        const urlParams = new URLSearchParams(location.search);
+        const param = k => hashParams.get(k) || urlParams.get(k);
+        function store(key, value) { try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { } return null; }
+
+        // ── 설정 항목 (def = 기본값) ──
+        const COLORS = [['periwinkle', '페리윙클', '#E5E8F9'], ['blush', '블러시', '#F9ECEE'], ['cream', '크림', '#FDF2D9'], ['mauve', '모브', '#F6F2F5'], ['mist', '미스트', '#E3EDF3'], ['beige', '베이지', '#F4EFEA'], ['mint', '민트', '#DFEEE8'],
+            ['sage', '세이지', '#CBDAC2'], ['rose', '핑크', '#EBCDD0'], ['sky', '블루', '#C5D8EA'], ['lavender', '라벤더', '#D6CFEA'], ['butter', '옐로', '#EFE3B8'], ['peach', '피치', '#F1D5BE']];
+        const FONT_FAMILY = { gamja: "'Gamja Flower'", poor: "'Poor Story'", melody: "'Hi Melody'" };
+        const OPTIONS = {
+            style: { key: 'hnClockStyle', def: 'star', list: [['star', 'STAR'], ['simple', 'SIMPLE'], ['minimal', 'MINIMAL']] },
+            color: { key: 'hnClockColor', def: 'periwinkle', list: COLORS },
+            font: { key: 'hnClockFont', def: 'melody', list: [['gamja', '감자꽃'], ['poor', '푸어스토리'], ['melody', '하이멜로디']] },
+            second: { key: 'hnClockSecond', def: 'tick', list: [['tick', 'TICK'], ['sweep', 'SWEEP']] },
+            marks: { key: 'hnClockMarks', def: 'flow', list: [['flow', 'FLOW'], ['ampm', 'AM·PM']] },
+            work: { key: 'hnClockWork', def: 'on', list: [['on', '분홍 표시'], ['off', '끄기']] },
+            mode: { key: 'darkMode', def: 'light', list: [['light', 'LIGHT'], ['dark', 'DARK']] },
+        };
+        const state = {};
+        const valid = (name, v) => OPTIONS[name].list.some(x => x[0] === v);
+        // 다크 모드는 다른 위젯과 같은 저장 칸(darkMode = 'true'/'false')을 같이 쓴다. 저장값이 없으면 기기 설정을 따른다
+        function savedValue(name) {
+            const v = store(OPTIONS[name].key);
+            if (name !== 'mode') return v;
+            if (v === null) return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            return v === 'true' ? 'dark' : 'light';
+        }
+        function initialValue(name) { return [param(name), savedValue(name), OPTIONS[name].def].find(v => valid(name, v)); }
+
+        function apply(name, value) {
+            state[name] = value;
+            if (name === 'color' || name === 'font') pad.dataset[name] = value;
+            if (name === 'second') face.dataset.tick = value;
+            if (name === 'mode') document.documentElement.dataset.theme = value;
+            if (name === 'style') drawFace(value);
+            if (name === 'marks' || name === 'work') { markKey = ''; updateMarks(new Date()); }
+            if (name === 'color' || name === 'mode') document.documentElement.style.setProperty('--sb-ink', getComputedStyle(pad).getPropertyValue('--tab-ink').trim());
+            document.querySelectorAll(`[data-kind="${name}"]`).forEach(el => { const on = el.dataset.id === value; el.classList.toggle('on', on); el.setAttribute('aria-pressed', on); });
+        }
+        function pick(name, value) {
+            apply(name, value);
+            store(OPTIONS[name].key, name === 'mode' ? String(value === 'dark') : value);
+        }
+
+        // ── 시간 표시 색 (k번은 "k시" 자리, 12번이 맨 위). 각 표시는 단계 L(0=테마색 ~ 1=노랑)을 시각에 따라 갖는다 ──
+        //   FLOW  : 오전엔 k번이 (k-1)시~k시 동안 테마색→노랑으로 차오르고, 오후엔 정오 후 (k-1)~k시간 동안 노랑→테마색으로 빠진다
+        //   AM·PM : 오전엔 전부 노랑, 오후엔 전부 테마색
+        //   업무시간 '분홍 표시'(work=on) : 9시 ~ 18시 전에는 노랑 대신 연분홍이 가장 찬 색
+        const WORK_START = 9, WORK_END = 18;
+        let markKey = '';
+        const clamp01 = v => Math.min(1, Math.max(0, v));
+        const mixPct = (a, b, t) => `color-mix(in srgb, ${b} ${(t * 100).toFixed(1)}%, ${a})`; // a에서 b쪽으로 t만큼
+        function markColor(L, working) {
+            if (L <= 0) return 'var(--mark-base)';
+            if (working) return mixPct('var(--mark-base)', 'var(--mark-pink)', L);
+            if (L >= 1) return 'var(--mark-yellow)';
+            return L <= 0.5 ? mixPct('var(--mark-base)', 'var(--mark-pink)', L / 0.5) : mixPct('var(--mark-pink)', 'var(--mark-yellow)', (L - 0.5) / 0.5);
+        }
+        function updateMarks(now) {
+            const h = now.getHours(), m = now.getMinutes(), key = `${h}-${m}-${state.marks}-${state.work}`;
+            if (key === markKey) return; markKey = key;
+            const x = h + m / 60, working = state.work !== 'off' && h >= WORK_START && h < WORK_END;
+            document.querySelectorAll('.ck-mark').forEach(el => {
+                const k = Number(el.dataset.k);
+                const L = state.marks === 'ampm' ? (h < 12 ? 1 : 0) : (x < 12 ? clamp01(x - (k - 1)) : 1 - clamp01(x - 12 - (k - 1)));
+                el.style.color = markColor(L, working);
+            });
+        }
+
+        // ── 분 점: 7분이면 1~7번째 자리, 정각에는 전부, 다음 1분이 되면 다시 1개부터 (5분 자리는 시간 표시가 있어 점 없음) ──
+        let minuteKey = -1;
+        function updateDots(now) {
+            const key = now.getHours() * 60 + now.getMinutes(); if (key === minuteKey) return; minuteKey = key;
+            const lit = now.getMinutes() === 0 ? 60 : now.getMinutes();
+            document.querySelectorAll('.ck-dot').forEach(el => el.classList.toggle('on', Number(el.dataset.m) <= lit));
+        }
+
+        const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+        let dateKey = '';
+        function updateDate(now) {
+            const pm = now.getHours() >= 12, key = `${now.getDate()}-${now.getMonth()}-${pm}-${state.style}`;
+            if (key === dateKey) return; dateKey = key;
+            const ampm = pm ? 'PM' : 'AM', date = `${DAYS[now.getDay()]} ${now.getDate()}`;
+            if (state.style === 'star') { $('ckStampAmpm').textContent = ampm; $('ckStampDate').textContent = date; }
+        }
+
+        // simple: 이 기기 시각으로 자정부터 지난 비율(정수 %, 하루 = 86400초라서 1% = 864초)
+        let dayPct = -1;
+        function updateDayRing(now) {
+            if (state.style !== 'simple') return;
+            const p = Math.floor((now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()) / 864);
+            if (p === dayPct) return; dayPct = p;
+            // 둥근 끝이 양쪽으로 약 2%씩 튀어나오므로 그만큼 줄여 그린다 (99%도 아주 살짝 틈이 남음). 0%는 빈 고리
+            const fill = $('ckDayFill');
+            fill.style.display = p ? '' : 'none';
+            fill.setAttribute('stroke-dasharray', `${Math.max(0.01, p - 4)} 100`);
+            $('ckPct').innerHTML = `${p}<tspan>%</tspan>`;
+        }
+
+        // ── 디자인 3가지: 문자판 모양과 바늘만 다르고, 색·분 점·초침 동작은 같다 ──
+        const polar = (a, r) => [(100 + Math.sin(a) * r).toFixed(2), (100 - Math.cos(a) * r).toFixed(2)];
+        const FACES = {
+            star: {
+                dotR: 90, dotSize: 1.1, numR: 73,
+                mark: (a, k) => { const [x, y] = polar(a, 88); return `<foreignObject class="ck-starbox" x="${(x - 4.5).toFixed(2)}" y="${(y - 4.5).toFixed(2)}" width="9" height="9"><div xmlns="http://www.w3.org/1999/xhtml"><lucian-star class="ck-mark" data-k="${k}" size="9" state="on" tone="line" animate="none"></lucian-star></div></foreignObject>`; },
+                info: '<g class="ck-stamp" transform="rotate(-5 100 138)"><rect x="78" y="127" width="44" height="22" rx="2.5" stroke-width="1"/><rect x="79.8" y="128.8" width="40.4" height="18.4" rx="1.5" stroke-width="0.5"/><text id="ckStampAmpm" x="100" y="134" font-size="8" style="letter-spacing:1px"></text><text id="ckStampDate" x="100" y="142.6" font-size="8.5"></text></g>',
+                hour: '<path d="M100 108 L100 71" stroke-width="4.2"/><circle cx="100" cy="64" r="5" stroke-width="2.4" style="fill:var(--page-bg)"/>',
+                min: '<path d="M100 110 L100 42" stroke-width="2.8"/>',
+                sec: '<line x1="100" y1="116" x2="100" y2="18" stroke-width="1.3"/><circle cx="100" cy="119" r="3.4" stroke-width="1.3"/>',
+                cap: '<circle cx="100" cy="100" r="4.8" style="fill:var(--ink)"/><circle cx="100" cy="100" r="2" style="fill:var(--page-bg)"/>',
+            },
+            simple: {
+                dotR: 90, dotSize: 0.9, numR: 76,
+                mark: (a, k) => { const [x, y] = polar(a, 90); return `<circle class="ck-mark" data-k="${k}" cx="${x}" cy="${y}" r="2.8"/>`; },
+                info: '<g class="ck-day"><circle class="ck-day-track" cx="100" cy="137" r="14"/><circle class="ck-day-fill" id="ckDayFill" cx="100" cy="137" r="14" pathLength="100" stroke-dashoffset="-2" transform="rotate(-90 100 137)"/><text class="ck-pct" id="ckPct" x="100" y="137"></text></g>',
+                hour: '<line x1="100" y1="108" x2="100" y2="54" stroke-width="4.6"/>',
+                min: '<line x1="100" y1="110" x2="100" y2="31" stroke-width="2.8"/>',
+                sec: '<line x1="100" y1="116" x2="100" y2="19" stroke-width="1.2"/>',
+                cap: '<circle cx="100" cy="100" r="3.8" style="fill:var(--ink)"/>',
+            },
+            minimal: {
+                dotR: 90, dotSize: 0.8, numR: 0,
+                mark: (a, k) => { const [x1, y1] = polar(a, k % 3 ? 87 : 83), [x2, y2] = polar(a, 93); return `<line class="ck-mark" data-k="${k}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; },
+                info: '',
+                hour: '<line x1="100" y1="100" x2="100" y2="52" stroke-width="3.6"/>',
+                min: '<line x1="100" y1="100" x2="100" y2="24" stroke-width="2"/>',
+                sec: '<line x1="100" y1="112" x2="100" y2="20" stroke-width="0.9"/>',
+                cap: '<circle cx="100" cy="100" r="2.8" style="fill:var(--ink)"/>',
+            },
+        };
+        function drawFace(style) {
+            const f = FACES[style];
+            let dial = '';
+            for (let i = 1; i <= 60; i++) {
+                const a = i * Math.PI / 30;
+                if (i % 5 === 0) dial += f.mark(a, i / 5);
+                else { const [x, y] = polar(a, f.dotR); dial += `<circle class="ck-dot" data-m="${i}" cx="${x}" cy="${y}" r="${f.dotSize}"/>`; }
+            }
+            if (f.numR) for (let n = 1; n <= 12; n++) { const [x, y] = polar(n * Math.PI / 6, f.numR); dial += `<text class="ck-num" x="${x}" y="${y}">${n}</text>`; }
+            face.dataset.style = style;
+            $('ckDial').innerHTML = dial;
+            $('ckInfo').innerHTML = f.info;
+            $('ckHour').innerHTML = f.hour; $('ckMin').innerHTML = f.min; $('ckSec').innerHTML = f.sec; $('ckCap').innerHTML = f.cap;
+            $('fontRow').hidden = style !== 'star'; // 손글씨 글꼴은 star에서만
+            $('marksLabel').textContent = style === 'star' ? 'Stars' : 'Marks';
+            wxLayout();
+            markKey = ''; minuteKey = -1; dateKey = ''; dayPct = -1;
+            const now = new Date(); updateDots(now); updateMarks(now); updateDate(now); updateDayRing(now);
+        }
+
+        // ── 반짝임: 분침이 5분 자리에 도착하는 순간 그 자리 하나만 한 번 (0분 = 12 자리, 5분 = 1 자리 …) ──
+        // 정각에서 2초 안에 본 경우만 반짝인다. 그래서 탭이 가려졌다 돌아와도 지난 반짝임은 나오지 않는다
+        const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+        let sparkleKey = -1;
+        function updateSparkle(now) {
+            if (now.getMinutes() % 5 || now.getSeconds() > 1 || document.hidden) return;
+            const key = Math.floor(now.getTime() / 60000);
+            if (key === sparkleKey) return; sparkleKey = key;
+            const el = document.querySelector(`.ck-mark[data-k="${now.getMinutes() / 5 || 12}"]`);
+            if (state.style === 'star') { if (el.play) el.play(); return; } // 별: 빙글 돌며 살짝 커짐 (아이콘 자체 동작)
+            if (reducedMotion.matches) return;
+            // simple 점 · minimal 눈금: 살짝 커지며 빛났다가 원래대로
+            el.animate([{ transform: 'scale(1)', filter: 'drop-shadow(0 0 0 transparent)' },
+                { transform: 'scale(1.6)', filter: 'drop-shadow(0 0 3px currentColor)', offset: 0.4 },
+                { transform: 'scale(0.95)', filter: 'drop-shadow(0 0 1px currentColor)', offset: 0.75 },
+                { transform: 'scale(1)', filter: 'drop-shadow(0 0 0 transparent)' }], { duration: 620, easing: 'ease-in-out' });
+        }
+
+        // ── 바늘 돌리기 (시침 = 12시간에 360도, 분침 = 1시간에 360도, 초침 = 1분에 360도) ──
+        let lastSecond = -1, lastSecAngle = 0;
+        function frame() {
+            const now = new Date(), sec = (now.getTime() - now.getTimezoneOffset() * 60000) / 1000;
+            // 각도는 0~360도로 줄여서 쓴다 (브라우저가 아주 큰 각도는 유효숫자 6자리까지만 기억해서 바늘이 멈춰 보임)
+            $('ckHour').style.transform = `rotate(${((sec / 120) % 360).toFixed(3)}deg)`;
+            $('ckMin').style.transform = `rotate(${((sec / 10) % 360).toFixed(3)}deg)`;
+            const cur = Math.floor(sec), secEl = $('ckSec'), secAngle = ((state.second === 'tick' ? cur : sec) * 6) % 360;
+            // 처음 열 때, 한참 숨었다 돌아올 때, 초침이 0도로 넘어갈 때는 거꾸로 돌지 않게 애니메이션 없이 바로 맞춘다
+            const jumped = cur - lastSecond > 1 || secAngle < lastSecAngle;
+            if (jumped) secEl.style.transition = 'none';
+            secEl.style.transform = `rotate(${secAngle.toFixed(3)}deg)`;
+            if (jumped) { secEl.getBoundingClientRect(); secEl.style.transition = ''; }
+            lastSecAngle = secAngle;
+            if (cur !== lastSecond) { updateDots(now); updateDate(now); updateDayRing(now); updateMarks(now); updateSparkle(now); lastSecond = cur; }
+            requestAnimationFrame(frame);
+        }
+
+        // ── 날씨 아이콘 (MET Norway Locationforecast · 키 없음) ─────────────────────────────
+        //  · 위치를 고르면 그 위치의 "지금" 날씨를 시계 아래 작은 아이콘으로 보여 준다. 위치를 안 고르면 아무것도 부르지 않고 아이콘도 없다.
+        //  · 이용 조건(https://api.met.no/doc/TermsOfService, 2026-12-12 확인): 좌표는 소수 4자리까지 / 이 해외 구역은 같은 요청을 3시간 안에 되풀이하지 않는다 /
+        //    정각에 몰리지 않도록 몇 분 무작위를 더한다 / 사이트 식별은 브라우저가 보내는 Origin(이 위젯이 올라간 주소)으로 한다.
+        //    If-Modified-Since 같은 사용자 지정 헤더는 붙이지 않는다(사전요청이 생겨 허용되지 않음 - 브라우저가 알아서 조건부 요청을 한다).
+        //    파일을 file:// 로 직접 열면 Origin이 null이라 MET가 사이트를 식별하지 못한다 → 배포한 주소로 쓸 것 (README 안내).
+        //  · 데이터 출처 표기는 설정 카드에 있다 (MET Norway, CC BY 4.0). 오류 문구는 종류별 고정 문구만 쓴다.
+        const WX_ENDPOINT = 'https://api.met.no/weatherapi/locationforecast/2.0/compact';
+        const WX_MIN_GAP = 3 * 3600 * 1000, WX_RETRY_GAP = 30 * 60 * 1000, WX_BLOCK_GAP = 3 * 3600 * 1000;
+        // 호출은 이 함수 한 곳에서만 한다. 나중에 서버(api/)를 거치게 바꿀 때는 여기만 고친다. 돌려주는 값: { hours:[[시각(초), 코드, 유효 시간(h)]…], expires:ms|0 }
+        async function fetchWeather(lat, lon) {
+            const r = await fetch(`${WX_ENDPOINT}?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`);
+            if (!r.ok) throw Object.assign(new Error('http'), { status: r.status });
+            const j = await r.json(), hours = [];
+            for (const x of ((j.properties && j.properties.timeseries) || []).slice(0, 40)) {
+                const d = x.data || {}, h1 = d.next_1_hours && d.next_1_hours.summary, h6 = d.next_6_hours && d.next_6_hours.summary, t = Date.parse(x.time) / 1000;
+                if (t && (h1 || h6)) hours.push([t, (h1 || h6).symbol_code, h1 ? 1 : 6]);
+            }
+            const ex = Date.parse(r.headers.get('expires') || '');
+            return { hours, expires: Number.isFinite(ex) ? ex : 0 };
+        }
+
+        // 날씨 코드 → 아이콘. 코드 끝의 _day/_night는 MET가 붙여 준 것. 모르는 코드는 아이콘 없음
+        // 맑음·비·눈·뇌우는 Lucian 움직이는 아이콘, 없는 것(구름·안개·해+구름)은 직접 그린 그림(48칸). 색은 위 CSS의 #ckWx 블록
+        const WX_CLOUD = 'M15 35h18.5a7.5 7.5 0 0 0 .9-14.95A10.5 10.5 0 0 0 14 22.6 6.2 6.2 0 0 0 15 35z';
+        const WX_MOON = 'M33 29.5A13 13 0 1 1 18.5 11.2 10.2 10.2 0 0 0 33 29.5z';
+        const wxRays = (cx, cy, r1, r2) => Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a); return `M${(cx + c * r1).toFixed(1)} ${(cy + s * r1).toFixed(1)}L${(cx + c * r2).toFixed(1)} ${(cy + s * r2).toFixed(1)}`; }).join('');
+        const wxSun = (cx, cy, r, g1, g2) => `<g class="wx-spin wx-sunpart" style="transform-origin:${cx}px ${cy}px"><circle cx="${cx}" cy="${cy}" r="${r}"/><path d="${wxRays(cx, cy, g1, g2)}"/></g>`;
+        const wxMoon = tf => `<g class="wx-float"><path class="wx-moonpart" transform="${tf}" d="${WX_MOON}"/></g>`;
+        const wxCloud = (dx, dy, s = 1) => `<g class="wx-float"><path class="wx-cloudpart" transform="translate(${dx} ${dy}) scale(${s})" d="${WX_CLOUD}"/></g>`;
+        const wxDrawn = body => `<svg width="24" height="24" viewBox="0 0 48 48" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+        const WX_ICONS = {
+            'sun': '<lucian-sun size="24"></lucian-sun>', 'moon': '<lucian-moon size="24"></lucian-moon>',
+            'rain': '<lucian-rain size="24"></lucian-rain>', 'snow': '<lucian-snow size="24"></lucian-snow>', 'bolt': '<lucian-bolt size="24"></lucian-bolt>',
+            'cloud': wxDrawn(wxCloud(0, 2)),
+            'fog': wxDrawn(wxCloud(0, -6) + '<g class="wx-sway"><path class="wx-fogpart" d="M10 34h28M14 39h26M10 44h20"/></g>'),
+            'partly-day': wxDrawn(wxSun(17, 17, 6.5, 10.5, 14.5) + wxCloud(3, 5, 0.92)),
+            'partly-night': wxDrawn(wxMoon('translate(-2 -3) scale(.7)') + wxCloud(3, 5, 0.92))
+        };
+        function wxKind(code) {
+            if (typeof code !== 'string') return null;
+            const night = /_night$/.test(code), c = code.replace(/_(day|night|polartwilight)$/, '');
+            if (c.includes('thunder')) return ['bolt', '뇌우'];
+            if (c.includes('snow')) return ['snow', '눈'];
+            if (c.includes('sleet')) return ['snow', '진눈깨비'];
+            if (c.includes('rain')) return ['rain', '비'];
+            if (c === 'fog') return ['fog', '안개'];
+            if (c === 'cloudy') return ['cloud', '흐림'];
+            if (c === 'partlycloudy') return [night ? 'partly-night' : 'partly-day', '구름 많음'];
+            if (c === 'fair') return [night ? 'moon' : 'sun', '대체로 맑음'];
+            if (c === 'clearsky') return [night ? 'moon' : 'sun', '맑음'];
+            return null;
+        }
+
+        // ── 위치: 내장 도시 목록 [id, 이름, 위도, 경도] (좌표는 소수 2자리 = 도시 중심) 또는 직접 입력한 "위도,경도" ──
+        const WX_PLACES = {
+            kr: [["seoul","서울",37.57,126.98], ["busan","부산",35.18,129.08], ["incheon","인천",37.46,126.71], ["daegu","대구",35.87,128.6], ["daejeon","대전",36.35,127.38], ["gwangju","광주",35.16,126.85], ["ulsan","울산",35.54,129.31], ["sejong","세종",36.48,127.29], ["suwon","수원",37.26,127.03], ["seongnam","성남",37.42,127.13], ["goyang","고양",37.66,126.83], ["changwon","창원",35.23,128.68], ["cheongju","청주",36.64,127.49], ["jeonju","전주",35.82,127.15], ["cheonan","천안",36.82,127.15], ["pohang","포항",36.02,129.34], ["chuncheon","춘천",37.88,127.73], ["gangneung","강릉",37.75,128.88], ["sokcho","속초",38.21,128.59], ["wonju","원주",37.34,127.95], ["andong","안동",36.57,128.73], ["mokpo","목포",34.81,126.39], ["yeosu","여수",34.76,127.66], ["jeju","제주",33.5,126.53], ["seogwipo","서귀포",33.25,126.56]],
+            world: [["tokyo","도쿄",35.68,139.69], ["osaka","오사카",34.69,135.5], ["fukuoka","후쿠오카",33.59,130.4], ["sapporo","삿포로",43.06,141.35], ["beijing","베이징",39.9,116.41], ["shanghai","상하이",31.23,121.47], ["hongkong","홍콩",22.32,114.17], ["taipei","타이베이",25.03,121.57], ["bangkok","방콕",13.76,100.5], ["singapore","싱가포르",1.35,103.82], ["hanoi","하노이",21.03,105.85], ["hochiminh","호찌민",10.82,106.63], ["manila","마닐라",14.6,120.98], ["jakarta","자카르타",-6.21,106.85], ["kualalumpur","쿠알라룸푸르",3.14,101.69], ["delhi","델리",28.61,77.21], ["dubai","두바이",25.2,55.27], ["istanbul","이스탄불",41.01,28.98], ["moscow","모스크바",55.76,37.62], ["london","런던",51.51,-0.13], ["paris","파리",48.86,2.35], ["berlin","베를린",52.52,13.4], ["rome","로마",41.89,12.48], ["madrid","마드리드",40.42,-3.7], ["amsterdam","암스테르담",52.37,4.89], ["zurich","취리히",47.37,8.54], ["prague","프라하",50.09,14.42], ["oslo","오슬로",59.91,10.75], ["reykjavik","레이캬비크",64.14,-21.9], ["newyork","뉴욕",40.71,-74.01], ["losangeles","로스앤젤레스",34.05,-118.24], ["sanfrancisco","샌프란시스코",37.77,-122.42], ["chicago","시카고",41.88,-87.63], ["seattle","시애틀",47.61,-122.33], ["honolulu","호놀룰루",21.31,-157.86], ["toronto","토론토",43.65,-79.38], ["vancouver","밴쿠버",49.28,-123.12], ["mexicocity","멕시코시티",19.43,-99.13], ["saopaulo","상파울루",-23.55,-46.63], ["sydney","시드니",-33.87,151.21], ["melbourne","멜버른",-37.81,144.96], ["auckland","오클랜드",-36.85,174.76], ["cairo","카이로",30.04,31.24], ["capetown","케이프타운",-33.93,18.42], ["guam","괌",13.49,144.78]]
+        };
+        const WX_BY_ID = {};
+        Object.values(WX_PLACES).forEach(list => list.forEach(p => { WX_BY_ID[p[0]] = { id: p[0], name: p[1], lat: p[2], lon: p[3] }; }));
+        function parseCoords(lat, lon) {
+            const a = Number(lat), b = Number(lon);
+            if (lat === '' || lon === '' || !Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) > 90 || Math.abs(b) > 180) return null;
+            return { id: `${a.toFixed(4)},${b.toFixed(4)}`, name: '', lat: Number(a.toFixed(4)), lon: Number(b.toFixed(4)) };
+        }
+        function resolvePlace(v) {
+            if (typeof v !== 'string' || !v) return null;
+            if (WX_BY_ID[v]) return WX_BY_ID[v];
+            const m = v.match(/^\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+            return m ? parseCoords(m[1], m[2]) : null;
+        }
+        // 우선순위: 주소의 #place=… 또는 #lat=…&lon=… > 설정에서 고른 값(저장) > 없음. 서울 같은 기본 위치는 두지 않는다
+        function initialPlace() {
+            const fromUrl = resolvePlace(param('place')) || (param('lat') && param('lon') ? parseCoords(param('lat'), param('lon')) : null);
+            return fromUrl || resolvePlace(store('hnClockPlace'));
+        }
+
+        // ── 받은 값 보관: 위치마다 마지막 성공 시각(f)·다음에 불러도 되는 시각(x)·시간별 코드(h). 저장소를 못 쓰는 곳(노션 임베드 등)이면 이 화면이 열려 있는 동안만 기억 ──
+        let wxMem = {};
+        function wxRead() {
+            try { const o = JSON.parse(localStorage.getItem('hnClockWx') || 'null'); if (o && typeof o === 'object' && !Array.isArray(o)) return o; } catch (e) { }
+            return wxMem;
+        }
+        function wxWrite(o) {
+            const keys = Object.keys(o).sort((a, b) => (o[b].f || o[b].n || 0) - (o[a].f || o[a].n || 0)).slice(0, 5); // 최근 5곳까지만
+            const out = {}; keys.forEach(k => { out[k] = o[k]; });
+            wxMem = out;
+            try { localStorage.setItem('hnClockWx', JSON.stringify(out)); } catch (e) { }
+        }
+        const wxIsRec = rec => rec && Array.isArray(rec.h) && Number.isFinite(rec.x);
+
+        let wxPlace = null, wxTimer = 0, wxBusy = false, wxFailed = false, wxShown = '';
+        function wxCurrent() { // 보관한 시간별 코드에서 지금 시각에 맞는 것
+            const rec = wxPlace && wxRead()[wxPlace.id];
+            if (!wxIsRec(rec)) return null;
+            const now = Date.now() / 1000;
+            let cur = null; rec.h.forEach(e => { if (e[0] <= now) cur = e; });
+            return cur && now < cur[0] + cur[2] * 3600 ? cur[1] : null;
+        }
+        const WX_POS = { star: { x: 63, shift: 15 }, simple: { x: 69.5, shift: 15 }, minimal: { x: 88, shift: 0 } }; // 아이콘 자리, 가운데 정보를 옆으로 미는 거리
+        function wxLayout() {
+            const g = $('ckWx'), pos = WX_POS[state.style] || WX_POS.star, on = !!wxShown;
+            g.setAttribute('x', pos.x); g.style.opacity = on ? '' : '0';
+            $('ckInfo').style.transform = on && pos.shift ? `translateX(${pos.shift}px)` : '';
+        }
+        function wxPaint() {
+            const code = wxCurrent(), kind = wxKind(code), key = kind ? kind[0] + kind[1] : '';
+            if (key !== wxShown) {
+                wxShown = key;
+                $('ckWx').innerHTML = kind ? `<div xmlns="http://www.w3.org/1999/xhtml">${WX_ICONS[kind[0]]}</div>` : '';
+                face.setAttribute('aria-label', kind ? `아날로그 시계, 날씨 ${kind[1]}` : '아날로그 시계');
+            }
+            wxLayout(); wxNote();
+        }
+        function wxNote() { // 설정 카드의 안내 한 줄과 출처 문구
+            const rec = wxPlace && wxRead()[wxPlace.id], el = $('wxNote');
+            $('wxCredit').hidden = !wxPlace;
+            const text = !wxPlace ? '' : wxFailed && !wxCurrent() ? '날씨를 불러오지 못했어요' : wxIsRec(rec) && rec.f ? `갱신 ${new Date(rec.f).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : '';
+            el.hidden = !text; el.textContent = text;
+        }
+
+        // 불러오기: 위치가 있고 "다음에 불러도 되는 시각"이 지났을 때만 부른다. 숨겨진 탭은 다시 보일 때까지 미룬다
+        async function wxRefresh() {
+            clearTimeout(wxTimer);
+            if (!wxPlace) { wxPaint(); return; }
+            const p = wxPlace, all = wxRead(), rec = all[p.id], now = Date.now();
+            const due = rec ? Math.max(rec.x || 0, rec.n || 0) : 0;
+            if (now >= due && !document.hidden && !wxBusy) {
+                wxBusy = true;
+                try {
+                    const r = await fetchWeather(p.lat, p.lon), t = Date.now(), cur = wxRead();
+                    cur[p.id] = { f: t, x: Math.max(t + WX_MIN_GAP, r.expires || 0), h: r.hours };
+                    wxWrite(cur); wxFailed = false;
+                } catch (e) {
+                    const cur = wxRead(), old = cur[p.id] || { h: [], x: 0 };
+                    old.n = Date.now() + ((e && (e.status === 403 || e.status === 429)) ? WX_BLOCK_GAP : WX_RETRY_GAP); // 실패하면 한참 뒤에야 다시 시도 (되풀이 요청 금지)
+                    cur[p.id] = old; wxWrite(cur); wxFailed = true;
+                }
+                wxBusy = false;
+                if (wxPlace !== p) { wxRefresh(); return; } // 부르는 동안 위치를 바꿨으면 새 위치로
+            }
+            wxPaint();
+            const next = wxRead()[p.id], wait = next ? Math.max(Math.max(next.x || 0, next.n || 0) - Date.now(), 0) : 0;
+            wxTimer = setTimeout(wxRefresh, Math.min(wait + (60 + Math.random() * 480) * 1000, 6 * 3600 * 1000)); // 정각에 몰리지 않게 1~9분 더함
+        }
+        setInterval(wxPaint, 60 * 1000);
+        // Lucian 아이콘은 한 번 재생하는 동작이라 2.4초마다 다시 재생한다 ('동작 줄이기'면 아이콘이 스스로 멈춘다)
+        setInterval(() => { const el = document.querySelector('#ckWx > div > *'); if (el && el.play && !document.hidden) el.play(); }, 2400);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) wxRefresh(); });
+
+        // 위치 바꾸기 (설정 카드). 연속으로 바꿔도 마지막 선택만 부른다
+        let wxPickTimer = 0;
+        function setPlace(v) {
+            wxPlace = resolvePlace(v);
+            store('hnClockPlace', wxPlace ? wxPlace.id : '');
+            wxFailed = false; wxPaint(); syncPlaceUi();
+            clearTimeout(wxPickTimer); wxPickTimer = setTimeout(wxRefresh, 700);
+        }
+        function syncPlaceUi() {
+            const sel = $('wxPlace'), custom = wxPlace && !WX_BY_ID[wxPlace.id];
+            sel.value = !wxPlace ? '' : custom ? '__custom' : wxPlace.id;
+            $('wxCustomRow').hidden = !(sel.value === '__custom');
+            if (custom) { $('wxLat').value = wxPlace.lat; $('wxLon').value = wxPlace.lon; }
+        }
+        function buildPlaceUi() {
+            const opt = (v, t) => `<option value="${v}">${t}</option>`, grp = (t, list) => `<optgroup label="${t}">${list.map(p => opt(p[0], p[1])).join('')}</optgroup>`;
+            $('wxPlace').innerHTML = opt('', '선택 안 함') + grp('국내', WX_PLACES.kr) + grp('해외', WX_PLACES.world) + opt('__custom', '직접 입력…');
+            $('wxPlace').addEventListener('change', e => {
+                const v = e.target.value;
+                if (v === '__custom') { $('wxCustomRow').hidden = false; $('wxLat').focus(); } else setPlace(v);
+            });
+            const trySet = () => {
+                const c = parseCoords($('wxLat').value.trim(), $('wxLon').value.trim());
+                ['wxLat', 'wxLon'].forEach(id => $(id).setAttribute('aria-invalid', String(!c)));
+                if (c) setPlace(c.id);
+            };
+            $('wxSet').addEventListener('click', trySet);
+            ['wxLat', 'wxLon'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); trySet(); } }));
+            syncPlaceUi();
+        }
+
+        // ── 설정 카드 ──
+        const toggleSettings = force => $('memoSettings').classList.toggle('open', force);
+        $('ckHub').addEventListener('click', () => toggleSettings());
+        $('ckHub').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSettings(); } });
+        $('ckClose').addEventListener('click', () => toggleSettings(false));
+        document.addEventListener('click', e => { if (!$('memoSettings').contains(e.target) && e.target !== $('ckHub')) toggleSettings(false); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleSettings(false); });
+        document.querySelectorAll('[data-chips]').forEach(box => {
+            const name = box.dataset.chips;
+            box.innerHTML = OPTIONS[name].list.map(([id, label, color]) => name === 'color'
+                ? `<button class="memo-swatch" data-kind="color" data-id="${id}" style="background:${color}" title="${label}" aria-label="${label}"></button>`
+                : `<button class="memo-chip" data-kind="${name}" data-id="${id}"${name === 'font' ? ` style="font-family:${FONT_FAMILY[id]}, sans-serif"` : ''}>${label}</button>`).join('');
+        });
+        $('memoSettings').addEventListener('click', e => { const el = e.target.closest('[data-kind]'); if (el) pick(el.dataset.kind, el.dataset.id); });
+
+        // 깜빡임 없이 바로 적용하려고 페이지 로드를 기다리지 않고 실행. style은 다른 값이 정해진 뒤에 그린다
+        ['mode', 'color', 'font', 'second', 'marks', 'work', 'style'].forEach(name => apply(name, initialValue(name)));
+        wxPlace = initialPlace(); buildPlaceUi(); wxRefresh();
+        addEventListener('hashchange', () => location.reload());
+        requestAnimationFrame(frame);
+    </script>
+</body>
+
+</html>

@@ -6,8 +6,21 @@
 // 데일리 페이지는 Auto-Backup 위젯이 만들어주므로 여기서는 생성하지 않는다.
 const Config = require('../lib/config');
 const { checkKey, getNotion, notionErrorText, logError } = require('../lib/common');
+const { isPageId, isYmd, TEXT_MAX } = require('../lib/input');
 
 const S = Config.SCHEMA;
+const AMOUNT_MAX = 1e12;
+
+const empty = v => v === undefined || v === null || v === '';
+
+// 잘못된 값이면 화면에 보여 줄 문구, 괜찮으면 null
+function inputError({ title, date, startDate, endDate, labelId }) {
+    if (!empty(title) && typeof title !== 'string') return '요청 값이 올바르지 않습니다.';
+    if (typeof title === 'string' && title.trim().length > TEXT_MAX) return '제목이 너무 깁니다.';
+    if ([date, startDate, endDate].some(v => !empty(v) && !isYmd(v))) return '날짜를 확인해주세요.';
+    if (!empty(labelId) && !isPageId(labelId)) return '요청 값이 올바르지 않습니다.';
+    return null;
+}
 
 module.exports = async (req, res) => {
     if (!checkKey(req, res)) return;
@@ -15,6 +28,8 @@ module.exports = async (req, res) => {
 
     const notion = getNotion();
     const { title, date, startDate, endDate, category, flow, amount, labelId } = req.body || {};
+    const bad = inputError(req.body || {});
+    if (bad) return res.status(400).json({ error: bad });
     const cleanTitle = String(title || '').trim();
 
     try {
@@ -24,7 +39,8 @@ module.exports = async (req, res) => {
             if (!dbId) return res.status(400).json({ error: "FINANCE_MASTER_DB_ID 환경변수가 없습니다." });
             const isIn = flow === 'in';
             const amt = Number(amount);
-            if (!cleanTitle || !amt || amt <= 0) return res.status(400).json({ error: "제목과 금액을 확인해주세요." });
+            if (!cleanTitle || !amt || amt <= 0 || amt > AMOUNT_MAX) return res.status(400).json({ error: "제목과 금액을 확인해주세요." });
+            if (!isYmd(date)) return res.status(400).json({ error: "날짜를 확인해주세요." });
 
             const props = {
                 [S.TITLE]: { title: [{ text: { content: cleanTitle } }] },
@@ -45,6 +61,7 @@ module.exports = async (req, res) => {
         }
 
         const dateProperty = { start: startDate || date };
+        if (!dateProperty.start) return res.status(400).json({ error: "날짜를 확인해주세요." });
         if (endDate && endDate > dateProperty.start) dateProperty.end = endDate;
 
         const props = {

@@ -1,0 +1,72 @@
+# 위젯 업데이트 버튼 (휘나올로지 타임 매니저)
+# 이 파일은 내 저장소의 .github/workflows/update.yml 에 한 번만 넣으면 됩니다.
+# 사용: GitHub 내 저장소 → Actions → "위젯 업데이트" → Run workflow
+name: 위젯 업데이트
+
+on:
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: "미리보기만 (파일을 바꾸지 않음)"
+        type: boolean
+        default: false
+      overwrite:
+        description: "내가 고친 파일도 새 버전으로 덮어쓰기"
+        type: boolean
+        default: false
+      version:
+        description: "받을 버전 (예: 1.0.0). 비우면 최신 버전"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: widget-update
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: 새 버전 받기
+        # 버전 칸의 글은 환경변수로만 넘기고, 형식(숫자.숫자.숫자)이 맞을 때만 씁니다.
+        # 공식 저장소 주소·기본 브랜치는 아래 두 줄에서만 정합니다.
+        env:
+          UPDATE_BRANCH: main
+          UPSTREAM_URL: https://github.com/huinaology/Huinaology-Widgets-public.git
+          VERSION_INPUT: ${{ inputs.version }}
+        run: |
+          set -eu
+          export LC_ALL=C
+          dest="$RUNNER_TEMP/upstream"
+          if [ -z "$VERSION_INPUT" ]; then
+            git clone --quiet --branch "$UPDATE_BRANCH" -- "$UPSTREAM_URL" "$dest"
+            echo "받는 버전: 최신"
+          else
+            re='^v?[0-9]+\.[0-9]+\.[0-9]+$'
+            if [ "${#VERSION_INPUT}" -gt 20 ] || ! [[ "$VERSION_INPUT" =~ $re ]]; then
+              echo "::error::버전 형식이 올바르지 않아요. 공백 없이 1.0.0 처럼 숫자 세 개를 점으로 이어 써 주세요. 최신 버전을 받으려면 칸을 비워 두세요."
+              exit 1
+            fi
+            tag="v${VERSION_INPUT#v}"
+            git clone --quiet --no-checkout -- "$UPSTREAM_URL" "$dest"
+            if ! git -C "$dest" rev-parse --quiet --verify "refs/tags/$tag^{commit}" >/dev/null; then
+              echo "::error::${tag} 버전이 없어요. 버전 번호를 다시 확인하거나, 칸을 비워 최신 버전을 받아 주세요."
+              exit 1
+            fi
+            git -C "$dest" checkout --quiet --detach "refs/tags/$tag"
+            echo "받는 버전: $tag"
+          fi
+          if [ ! -f "$dest/updater/update.mjs" ]; then
+            echo "::error::이 버전에는 업데이트 도구가 들어 있지 않아요. 다른 버전을 고르거나, 칸을 비워 최신 버전을 받아 주세요."
+            exit 1
+          fi
+      - name: 업데이트 적용
+        env:
+          PREVIEW: ${{ inputs.preview }}
+          OVERWRITE: ${{ inputs.overwrite }}
+          ACTOR_ID: ${{ github.actor_id }}
+        run: node "$RUNNER_TEMP/upstream/updater/update.mjs" --upstream "$RUNNER_TEMP/upstream" --target "$GITHUB_WORKSPACE" --push

@@ -2,15 +2,16 @@
 // 일괄 연결 테스트 (읽기 전용): 환경변수·노션 DB 가 위젯에서 쓸 수 있게 연결됐는지 한 번에 점검한다.
 //  - 노션에 아무것도 만들거나 고치거나 지우지 않는다.
 //  - 결과에는 변수 이름과 성공/실패만 싣는다. 토큰·DB ID·시크릿 값은 절대 싣지 않는다.
-//  - 위젯별 구역은 lib/check/ 아래 파일로 나뉘어 있다 (calendar / pomodoro, 공통 도우미 notion).
+//  - 위젯별 구역은 lib/check/ 아래 파일로 나뉘어 있다 (calendar / pomodoro / habit, 공통 도우미 notion).
 //  - 보는 것: 값이 입력됐는지 · ID 형식 · 토큰이 받아들여지는지 · DB가 열리는지.
 //    노션 속성의 이름·종류는 보지 않는다(별도 "속성명 점검" 애드온의 몫).
-//  - 소요 시간: 노션 호출은 한 줄로 0.35초 간격(초당 약 3건)이라 DB 최대 5개 → 보통 2~3초.
+//  - 소요 시간: 노션 호출은 한 줄로 0.35초 간격(초당 약 3건)이라 DB 최대 11개(해빗트랙 6개 포함) → 보통 3~5초.
 //    Vercel 제한(vercel.json 의 30초) 안에서 끝나도록 18초가 지나면 남은 노션 점검을 건너뛴다.
 const { checkKey } = require('../lib/common');
 const { createNotionProbe, readEnvId } = require('../lib/check/notion');
 const checkCalendar = require('../lib/check/calendar');
 const checkPomodoro = require('../lib/check/pomodoro');
+const checkHabit = require('../lib/check/habit');
 
 const DEADLINE_MS = 18000;
 const DB_ENVS = ['PERSONAL_MASTER_DB_ID', 'MEDIA_MASTER_DB_ID', 'FINANCE_MASTER_DB_ID', 'DAILY_DB_ID', 'POMODORO_DB_ID'];
@@ -45,11 +46,12 @@ module.exports = async (req, res) => {
         const probe = createNotionProbe(startedAt + DEADLINE_MS);
         const ctx = { notion: probe };
 
-        // 캘린더 → 뽀모도로 순서로 점검 (같은 DB 는 한 번만 읽음)
+        // 캘린더 → 뽀모도로 → 해빗트랙 순서로 점검 (같은 DB 는 한 번만 읽음)
         const cal = await checkCalendar(ctx);
         const pomo = await checkPomodoro(ctx);
+        const habit = await checkHabit(ctx);
 
-        const groups = [checkCommon(probe), cal, pomo].map(g => ({
+        const groups = [checkCommon(probe), cal, pomo, habit].map(g => ({
             ...g,
             status: g.items.every(i => i.status === 'skip') ? 'skip'
                 : g.items.some(i => i.status === 'fail') ? 'fail'

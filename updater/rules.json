@@ -1,0 +1,4 @@
+{
+  "skipIfChanged": ["README.md", "LICENSE"],
+  "never": ["updater/"]
+}
