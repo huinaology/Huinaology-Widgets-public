@@ -6,11 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Clock</title>
     <!-- 아날로그 시계 위젯. 노션 연동·서버 없이 이 파일 하나로 동작하고, 시간은 이 기기(브라우저)의 현재 시각.
-         날씨 아이콘(선택): 설정에서 위치를 고르면 그 위치의 지금 날씨를 MET Norway(키 없음)에서 브라우저가 직접 받아 시계 아래에 작게 보여 준다. 위치를 안 고르면 아무것도 부르지 않는다.
+         날씨 아이콘: 설정에서 고른 위치(처음에는 서울)의 지금 날씨를 MET Norway(키 없음)에서 브라우저가 직접 받아 시계 아래에 작게 보여 준다. '날씨 끄기'를 고르면 아무것도 부르지 않는다.
          디자인 3가지: star(별·손글씨) / simple(숫자·둥근 점·하루 진행 고리) / minimal(눈금만). 시계 정중앙을 누르면 설정이 열린다.
          주소 끝에 값을 붙이면 그 값으로 고정된다 (주소 값 > 설정에서 저장한 값 > 기본값):
            #style=star|simple|minimal
-           #place=seoul|busan|…(설정 목록의 영문 이름) 또는 #lat=37.57&lon=126.98  (날씨 위치, 없으면 날씨 아이콘 없음)
+           #place=seoul|busan|…(설정 목록의 영문 이름) 또는 #lat=37.57&lon=126.98  (날씨 위치, 없으면 저장한 값 → 서울. 끄려면 #place=none)
            &color=periwinkle|blush|cream|mauve|mist|beige|mint|sage|rose|sky|lavender|butter|peach
            &font=gamja|poor|melody (star 전용)
            &second=tick|sweep &marks=flow|ampm &work=on|off &mode=light|dark
@@ -688,7 +688,7 @@ function defineIcon(def) {
         }
 
         // ── 날씨 아이콘 (MET Norway Locationforecast · 키 없음) ─────────────────────────────
-        //  · 위치를 고르면 그 위치의 "지금" 날씨를 시계 아래 작은 아이콘으로 보여 준다. 위치를 안 고르면 아무것도 부르지 않고 아이콘도 없다.
+        //  · 고른 위치(처음에는 서울)의 "지금" 날씨를 시계 아래 작은 아이콘으로 보여 준다. '날씨 끄기'면 아무것도 부르지 않고 아이콘도 없다.
         //  · 이용 조건(https://api.met.no/doc/TermsOfService, 2026-12-12 확인): 좌표는 소수 4자리까지 / 이 해외 구역은 같은 요청을 3시간 안에 되풀이하지 않는다 /
         //    정각에 몰리지 않도록 몇 분 무작위를 더한다 / 사이트 식별은 브라우저가 보내는 Origin(이 위젯이 올라간 주소)으로 한다.
         //    If-Modified-Since 같은 사용자 지정 헤더는 붙이지 않는다(사전요청이 생겨 허용되지 않음 - 브라우저가 알아서 조건부 요청을 한다).
@@ -759,10 +759,14 @@ function defineIcon(def) {
             const m = v.match(/^\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
             return m ? parseCoords(m[1], m[2]) : null;
         }
-        // 우선순위: 주소의 #place=… 또는 #lat=…&lon=… > 설정에서 고른 값(저장) > 없음. 서울 같은 기본 위치는 두지 않는다
+        // 우선순위: 주소의 #place=… 또는 #lat=…&lon=… > 설정에서 고른 값(저장) > 서울.
+        // 날씨 끄기: 주소의 #place=none 또는 설정의 '날씨 끄기'(저장값이 빈 글자). 한 번도 안 고른 것(저장값 없음)과 구분한다
         function initialPlace() {
+            if (param('place') === 'none') return null;
             const fromUrl = resolvePlace(param('place')) || (param('lat') && param('lon') ? parseCoords(param('lat'), param('lon')) : null);
-            return fromUrl || resolvePlace(store('hnClockPlace'));
+            if (fromUrl) return fromUrl;
+            const saved = store('hnClockPlace');
+            return saved === '' ? null : resolvePlace(saved) || WX_BY_ID.seoul;
         }
 
         // ── 받은 값 보관: 위치마다 마지막 성공 시각(f)·다음에 불러도 되는 시각(x)·시간별 코드(h). 저장소를 못 쓰는 곳(노션 임베드 등)이면 이 화면이 열려 있는 동안만 기억 ──
@@ -854,7 +858,7 @@ function defineIcon(def) {
         }
         function buildPlaceUi() {
             const opt = (v, t) => `<option value="${v}">${t}</option>`, grp = (t, list) => `<optgroup label="${t}">${list.map(p => opt(p[0], p[1])).join('')}</optgroup>`;
-            $('wxPlace').innerHTML = opt('', '선택 안 함') + grp('국내', WX_PLACES.kr) + grp('해외', WX_PLACES.world) + opt('__custom', '직접 입력…');
+            $('wxPlace').innerHTML = opt('', '날씨 끄기') + grp('국내', WX_PLACES.kr) + grp('해외', WX_PLACES.world) + opt('__custom', '직접 입력…');
             $('wxPlace').addEventListener('change', e => {
                 const v = e.target.value;
                 if (v === '__custom') { $('wxCustomRow').hidden = false; $('wxLat').focus(); } else setPlace(v);
